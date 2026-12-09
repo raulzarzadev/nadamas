@@ -71,6 +71,32 @@ function LaneArt() {
   )
 }
 
+// Up to three gallery photos as tilted stacked cards (visitor hero without a cover).
+function PhotoCollage({ photos }: { photos: string[] }) {
+  const shots = photos.slice(0, 3)
+  const layout = [
+    'left-[4%] top-[6%] w-[62%] rotate-[-6deg]',
+    'right-[2%] top-[0%] w-[48%] rotate-[5deg]',
+    'bottom-[0%] left-[28%] w-[52%] rotate-[2deg]',
+  ]
+  return (
+    <div
+      aria-hidden="true"
+      className="relative mx-auto hidden aspect-[4/3] w-full max-w-lg lg:block"
+    >
+      {shots.map((url, index) => (
+        <div
+          key={url}
+          className={`absolute overflow-hidden rounded-[1.5rem] border-4 border-white/90 bg-white/10 shadow-2xl ${shots.length === 1 ? 'inset-[6%] rotate-[-3deg]' : layout[index]}`}
+        >
+          {/* biome-ignore lint/performance/noImgElement: remote storage gallery photo */}
+          <img src={url} alt="" className="aspect-[4/3] w-full object-cover" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * School hero. `large` is the visitor view; `small` is the member dashboard header.
  * `greetingName` (member only): `''` renders just "Hola".
@@ -79,11 +105,14 @@ export default function SchoolHero({
   school,
   size,
   greetingName,
+  photos = [],
   children,
 }: {
   school: SchoolHeroSchool
   size: 'large' | 'small'
   greetingName?: string
+  /** Gallery photo URLs, shown as a collage in the visitor hero when there is no cover. */
+  photos?: string[]
   children?: ReactNode
 }) {
   const large = size === 'large'
@@ -127,7 +156,7 @@ export default function SchoolHero({
               <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-9">{children}</div>
             )}
           </div>
-          {!school.coverUrl && <LaneArt />}
+          {!school.coverUrl && (photos.length ? <PhotoCollage photos={photos} /> : <LaneArt />)}
         </div>
       ) : (
         <div className="relative z-10 px-4 py-5 sm:px-10 sm:py-8">

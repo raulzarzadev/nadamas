@@ -20,7 +20,11 @@ function SchoolVisitorHome({
 }) {
   return (
     <>
-      <SchoolHero school={school} size="large">
+      <SchoolHero
+        school={school}
+        size="large"
+        photos={(school.gallery ?? []).map((photo) => photo.url)}
+      >
         <SchoolJoinButton schoolId={school.id} slug={school.slug} />
         <Link
           href={`/athlete/search/school/${encodeURIComponent(school.id)}/schedule`}

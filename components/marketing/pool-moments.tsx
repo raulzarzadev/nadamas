@@ -1,38 +1,65 @@
 import Image from 'next/image'
 
+// Bento mosaic: 4 columns on desktop, 2 on mobile. `span` sets the tile's footprint.
 const MOMENTS = [
+  {
+    src: '/images/landing/palmeras-atardecer.webp',
+    alt: 'Alberca descubierta con palmeras bajo un atardecer naranja y morado',
+    label: 'Al atardecer',
+    detail: 'El turno favorito de muchos.',
+    span: 'col-span-2 row-span-2',
+    sizes: '(min-width: 1024px) 590px, 92vw',
+  },
   {
     src: '/images/landing/alberca-manana.webp',
     alt: 'Alberca de 50 metros con carriles y palmeras bajo un cielo despejado',
     label: 'Temprano',
-    detail: 'Clases antes de la escuela o el trabajo.',
-    width: 960,
-    height: 1200,
-    layout: '',
-    sizes: '(min-width: 1180px) 330px, (min-width: 640px) 45vw, 92vw',
-    imageClass: 'aspect-[4/3] sm:aspect-[4/5] lg:aspect-auto lg:h-[480px]',
+    detail: 'Antes de la escuela o el trabajo.',
+    span: 'row-span-2',
+    sizes: '(min-width: 1024px) 290px, 46vw',
+  },
+  {
+    src: '/images/landing/alberca-anochecer.webp',
+    alt: 'Alberca vacía con carriles al anochecer, cielo azul y palmeras',
+    span: '',
+    sizes: '(min-width: 1024px) 290px, 46vw',
+  },
+  {
+    src: '/images/landing/palmeras-noche.webp',
+    alt: 'Palmeras reflejadas en la alberca al caer la noche',
+    span: 'row-span-2',
+    sizes: '(min-width: 1024px) 290px, 46vw',
   },
   {
     src: '/images/landing/alberca-grupo.webp',
     alt: 'Grupo de niños de una clase de natación sonriendo desde la orilla de la alberca',
     label: 'En grupo',
     detail: 'Clases grupales con cupos a la vista.',
-    width: 1200,
-    height: 1114,
-    sizes: '(min-width: 1180px) 520px, 92vw',
-    layout: 'sm:order-first sm:col-span-2 lg:order-none lg:col-span-1',
-    imageClass: 'aspect-[1200/1114] lg:aspect-auto lg:h-[480px] object-bottom',
+    span: 'col-span-2',
+    position: 'object-[center_70%]',
+    sizes: '(min-width: 1024px) 590px, 92vw',
+  },
+  {
+    src: '/images/landing/playa-amanecer.webp',
+    alt: 'Playa al amanecer con el sol saliendo sobre el mar en calma',
+    label: 'Aguas abiertas',
+    detail: 'También fuera de la alberca.',
+    span: 'row-span-2',
+    sizes: '(min-width: 1024px) 290px, 46vw',
+  },
+  {
+    src: '/images/landing/nadadores-atardecer.webp',
+    alt: 'Nadadores entrenando en una alberca con palmeras al atardecer',
+    span: 'col-span-2',
+    sizes: '(min-width: 1024px) 590px, 92vw',
   },
   {
     src: '/images/landing/alberca-noche.webp',
     alt: 'Nadadores entrenando de noche en una alberca iluminada',
     label: 'De noche',
     detail: 'Entrenos registrados al salir del agua.',
-    width: 960,
-    height: 1200,
-    layout: '',
-    sizes: '(min-width: 1180px) 330px, (min-width: 640px) 45vw, 92vw',
-    imageClass: 'aspect-[4/3] sm:aspect-[4/5] lg:aspect-auto lg:h-[480px]',
+    span: '',
+    sizes: '(min-width: 1024px) 290px, 46vw',
   },
 ] as const
 
@@ -43,41 +70,40 @@ export default function PoolMoments() {
       className="overflow-hidden bg-(--c-ocean) px-5 py-20 sm:px-8 lg:py-24"
     >
       <div className="mx-auto max-w-[1180px]">
-        <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr] lg:items-end lg:gap-16">
-          <div>
-            <p className="text-sm font-bold uppercase text-[#9ceaf0]">En la alberca</p>
-            <h2
-              id="momentos-title"
-              className="mt-3 max-w-[18ch] text-3xl font-extrabold sm:text-4xl"
-              style={{ color: '#fff' }}
-            >
-              Del amanecer a la noche, cada horario cuenta.
-            </h2>
-          </div>
-        </div>
+        <p className="text-sm font-bold uppercase text-[#9ceaf0]">En la alberca</p>
+        <h2
+          id="momentos-title"
+          className="mt-3 max-w-[18ch] text-3xl font-extrabold sm:text-4xl"
+          style={{ color: '#fff' }}
+        >
+          Del amanecer a la noche, cada horario cuenta.
+        </h2>
 
-        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1.6fr_1fr]">
+        <ul className="mt-12 grid auto-rows-[9.5rem] grid-flow-dense grid-cols-2 gap-3 sm:auto-rows-[12rem] lg:grid-cols-4 lg:gap-4">
           {MOMENTS.map((moment) => (
-            <li key={moment.label} className={`reveal ${moment.layout}`}>
-              <figure className="relative overflow-hidden rounded-[var(--r-lg)]">
+            <li key={moment.src} className={`reveal ${moment.span}`}>
+              <figure className="relative size-full overflow-hidden rounded-[var(--r-lg)]">
                 <Image
                   src={moment.src}
                   alt={moment.alt}
-                  width={moment.width}
-                  height={moment.height}
+                  fill
                   sizes={moment.sizes}
-                  className={`w-full object-cover ${moment.imageClass}`}
+                  className={`object-cover transition-transform duration-700 hover:scale-[1.03] ${'position' in moment ? moment.position : ''}`}
                 />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-[linear-gradient(0deg,rgba(5,24,42,0.78),transparent_55%)]"
-                />
-                <figcaption className="absolute inset-x-0 bottom-0 p-5">
-                  <p className="text-lg font-bold" style={{ color: '#fff' }}>
-                    {moment.label}
-                  </p>
-                  <p className="mt-1 text-sm text-[#d0e7ef]">{moment.detail}</p>
-                </figcaption>
+                {'label' in moment && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-[linear-gradient(0deg,rgba(5,24,42,0.78),transparent_55%)]"
+                    />
+                    <figcaption className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                      <p className="text-base font-bold sm:text-lg" style={{ color: '#fff' }}>
+                        {moment.label}
+                      </p>
+                      <p className="mt-1 hidden text-sm text-[#d0e7ef] sm:block">{moment.detail}</p>
+                    </figcaption>
+                  </>
+                )}
               </figure>
             </li>
           ))}

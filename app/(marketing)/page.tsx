@@ -3,7 +3,9 @@ import Faq, { FAQ_ITEMS } from '@comps/marketing/faq'
 import Features, { FEATURES } from '@comps/marketing/features'
 import Hero from '@comps/marketing/hero'
 import HowItWorks from '@comps/marketing/how-it-works'
+import PhotoBand from '@comps/marketing/photo-band'
 import PoolMoments from '@comps/marketing/pool-moments'
+import PoolReels from '@comps/marketing/pool-reels'
 import PricingTeaser from '@comps/marketing/pricing-teaser'
 import Summary, { PITCH_TEXT, SUMMARY_TEXT } from '@comps/marketing/summary'
 import type { Metadata } from 'next'
@@ -153,11 +155,36 @@ export default function LandingPage() {
       />
       <Hero />
       <Summary />
+      <PoolReels />
       <Features />
+      <PhotoBand
+        src="/images/landing/carriles-dia.webp"
+        alt="Nadadores entrenando en carriles de una alberca descubierta"
+        title="Cada carril, organizado."
+        detail="Horarios, cupos y reservas en orden para que la clase empiece a tiempo."
+      />
       <HowItWorks />
       <PoolMoments />
+      <PhotoBand
+        src="/images/landing/salida-atardecer.webp"
+        alt="Nadador entrando al agua desde el borde de la alberca al atardecer"
+        title="Del borde al registro."
+        detail="Pasa lista, anota tiempos y guarda el avance de cada alumno al salir del agua."
+        align="right"
+      />
       <Comparison />
+      <PhotoBand
+        src="/images/landing/alberca-reflejo.webp"
+        alt="Carriles de una alberca reflejando el cielo del atardecer"
+        title="Más tiempo en el agua, menos en la libreta."
+      />
       <PricingTeaser />
+      <PhotoBand
+        src="/images/landing/salida-dia.webp"
+        alt="Nadador en posición de salida en el borde de una alberca con palmeras"
+        title="Tu escuela, lista para el próximo turno."
+        align="right"
+      />
       <Faq />
     </>
   )
