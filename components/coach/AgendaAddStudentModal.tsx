@@ -8,12 +8,16 @@ import { StudentForm } from '@/components/school/SchoolStudents'
 import ScheduleTag from '@/components/ui/schedule-tag'
 import StudentListRow from '@/components/ui/student-list-row'
 import { useSchoolTerminology } from '@/context/SchoolTerminologyContext'
+import { useUser } from '@/context/UserContext'
+import { PaymentCRUD } from '@/firebase/payments/main'
 import type { AttendanceCandidate } from '@/lib/attendance'
 import { hasClassStarted } from '@/lib/class-evaluation'
-import { getAuthed, postAuthed } from '@/lib/client/authed-api'
+import { AuthedApiError, getAuthed, getCachedAuthedData, postAuthed } from '@/lib/client/authed-api'
 import type { CoachAvailableSlot } from '@/lib/coach-agenda'
 import { entityNameMatches, normalizeEntitySearch } from '@/lib/entity-matching'
+import type { PaymentSnapshot } from '@/lib/payments/model'
 import { UNASSIGNED_SCHOOL_COACH_ID } from '@/lib/school'
+import { studentPlanSummary } from '@/lib/school-student-table'
 import { GENERIC_USER_ERROR, reportInternalError } from '@/lib/user-facing-error'
 import StudentLabels from './StudentLabels'
 import type { LabelList } from './StudentLabelTools'
@@ -87,6 +91,53 @@ export default function AgendaAddStudentModal({
   onClose: () => void
   onSubmit: (payloads: AddStudentPayload[]) => unknown
 }) {
+  const { user } = useUser() as { user?: { uid?: string; id?: string } | null }
+  const uid = user?.uid || user?.id
+  const paymentPath =
+    uid && !attendance
+      ? schoolId
+        ? `/api/payments?schoolId=${encodeURIComponent(schoolId)}`
+        : `/api/payments?coachId=${encodeURIComponent(coachId || uid)}`
+      : ''
+  const scopeKey = `${uid}|${paymentPath}`
+  const [plans, setPlans] = useState<{
+    key: string
+    data?: PaymentSnapshot
+    failed?: boolean
+    hidden?: boolean
+  }>()
+  useEffect(() => {
+    if (!paymentPath) return
+    let active = true
+    PaymentCRUD.get(paymentPath)
+      .then((data) => {
+        if (active) setPlans({ key: scopeKey, data })
+      })
+      .catch((error) => {
+        if (active)
+          setPlans({
+            key: scopeKey,
+            failed: true,
+            hidden: error instanceof AuthedApiError && error.status === 403,
+          })
+      })
+    return () => {
+      active = false
+    }
+  }, [paymentPath, scopeKey])
+  const currentPlans = plans?.key === scopeKey ? plans : undefined
+  const snapshot = currentPlans
+    ? currentPlans.data
+    : paymentPath
+      ? getCachedAuthedData<PaymentSnapshot>(paymentPath)
+      : undefined
+  function planDescription(id: string) {
+    if (!paymentPath || currentPlans?.hidden || (snapshot && !snapshot.manager)) return null
+    if (!snapshot) return currentPlans?.failed ? 'Plan sin verificar' : 'Consultando plan…'
+    const plan = studentPlanSummary(snapshot.accounts[id], snapshot.settings.timezone)
+    if (plan.remaining === null) return plan.name
+    return `${plan.name} · ${plan.remaining} ${plan.remaining === 1 ? 'clase disponible' : 'clases disponibles'}`
+  }
   const [creatingName, setCreatingName] = useState<string | null>(null)
   const terminology = useSchoolTerminology()
   const participantSingular =
@@ -630,6 +681,9 @@ export default function AgendaAddStudentModal({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold text-[var(--c-ocean)]">
                           {student.name}
+                        </span>
+                        <span className="block text-xs font-medium text-(--c-ocean)">
+                          {planDescription(student.athleteId)}
                         </span>
                         {student.email && (
                           <span className="block truncate text-xs text-[var(--c-text-2)]">
