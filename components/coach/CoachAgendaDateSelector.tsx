@@ -6,10 +6,18 @@ import { HOUR_STATUS_STYLE, HOUR_STATUSES, type HourStatus } from '@/lib/coach-a
 import { dateKey } from '@/lib/coach-offerings'
 
 const WEEKDAYS = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM']
+const STATUS_LABEL = {
+  available: 'Disponible',
+  booked: 'Ocupado',
+  groupAvailable: 'Grupal disponible',
+  group: 'Grupal ocupada',
+  blocked: 'Bloqueado',
+}
 const BAR_KEYS = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']
 
 export default function CoachAgendaDateSelector({
   navigationOnly = false,
+  period = 'Semana',
   selectedDate,
   weekDates,
   dayStatuses,
@@ -20,6 +28,7 @@ export default function CoachAgendaDateSelector({
   onSelectDate,
   onChangeWeek,
 }: {
+  period?: 'Día' | 'Semana' | 'Mes'
   navigationOnly?: boolean
   selectedDate: string
   weekDates: Date[]
@@ -50,28 +59,110 @@ export default function CoachAgendaDateSelector({
     if (Math.abs(dx) > 40) changeWeek(dx < 0 ? 1 : -1)
   }
 
+  const anchor = new Date(`${selectedDate}T12:00:00`)
+  const periodLabel = anchor.toLocaleDateString(
+    'es-MX',
+    period === 'Mes'
+      ? { month: 'long', year: 'numeric' }
+      : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }
+  )
+  const changePeriod = (delta: number) => {
+    if (period === 'Semana') return changeWeek(delta)
+    const next = new Date(anchor)
+    if (period === 'Mes') {
+      next.setMonth(next.getMonth() + delta + 1, 0)
+      next.setDate(Math.min(anchor.getDate(), next.getDate()))
+    } else next.setDate(next.getDate() + delta)
+    onSelectDate(dateKey(next))
+  }
+
   const navigation = (
     <NavStepper
       label={
-        <>
-          <span>{monthLabel}</span>
-          {monthCount && (
-            <span className="text-[11px] font-medium text-slate-400">{monthCount}</span>
-          )}
-          <span className="px-0.5">·</span>
-          <span>{weekRange}</span>
-          {weekCount && <span className="text-[11px] font-medium text-slate-400">{weekCount}</span>}
-        </>
+        period !== 'Semana' ? (
+          periodLabel
+        ) : (
+          <>
+            <span>{monthLabel}</span>
+            {monthCount && (
+              <span className="text-[11px] font-medium text-slate-400">{monthCount}</span>
+            )}
+            <span className="px-0.5">·</span>
+            <span>{weekRange}</span>
+            {weekCount && (
+              <span className="text-[11px] font-medium text-slate-400">{weekCount}</span>
+            )}
+          </>
+        )
       }
-      prevLabel="Semana anterior"
-      nextLabel="Semana siguiente"
-      onPrev={() => changeWeek(-1)}
-      onNext={() => changeWeek(1)}
+      prevLabel={`${period} anterior`}
+      nextLabel={`${period} siguiente`}
+      onPrev={() => changePeriod(-1)}
+      onNext={() => changePeriod(1)}
       onToday={() => onSelectDate(today)}
       isToday={selectedDate === today}
       labelClassName="text-sm font-semibold capitalize"
     />
   )
+  if (period === 'Mes') {
+    const first = new Date(anchor)
+    first.setDate(1)
+    const offset = (first.getDay() + 6) % 7
+    const last = new Date(anchor)
+    last.setMonth(last.getMonth() + 1, 0)
+    return (
+      <div className="grid gap-3">
+        {navigation}
+        <div className="grid grid-cols-7 gap-1 rounded-2xl border border-(--c-border) p-2">
+          {WEEKDAYS.map((weekday) => (
+            <span key={weekday} className="text-center text-xs font-semibold text-(--c-text-2)">
+              {weekday}
+            </span>
+          ))}
+          {Array.from({ length: last.getDate() }, (_, index) => {
+            const day = index + 1
+            const key = `${selectedDate.slice(0, 7)}-${String(day).padStart(2, '0')}`
+            const statuses = HOUR_STATUSES.filter(
+              (status) => selectedStatuses.has(status) && dayStatuses.get(key)?.includes(status)
+            )
+            const dayLabel = new Date(`${key}T12:00:00`).toLocaleDateString('es-MX', {
+              dateStyle: 'full',
+            })
+            return (
+              <button
+                key={key}
+                type="button"
+                style={day === 1 ? { gridColumnStart: offset + 1 } : undefined}
+                aria-label={[dayLabel, ...statuses.map((status) => STATUS_LABEL[status])].join(
+                  ', '
+                )}
+                aria-current={key === today ? 'date' : undefined}
+                aria-pressed={key === selectedDate}
+                onClick={() => onSelectDate(key)}
+                className="relative min-h-10 rounded-lg text-sm tabular-nums hover:bg-(--c-surface) aria-[current=date]:underline aria-pressed:bg-(--c-ocean) aria-pressed:text-white"
+              >
+                {day}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-center gap-0.5"
+                >
+                  {statuses.map((status) => (
+                    <span
+                      key={status}
+                      className={`size-1.5 rounded-full ${HOUR_STATUS_STYLE[status].bar}`}
+                    />
+                  ))}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <h3 aria-live="polite" className="text-sm font-bold">
+          Clases del {anchor.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' })}
+        </h3>
+      </div>
+    )
+  }
   if (navigationOnly) return navigation
 
   return (
@@ -95,15 +186,7 @@ export default function CoachAgendaDateSelector({
                   aria-hidden="true"
                   className={`h-[4px] w-4 rounded-full ${HOUR_STATUS_STYLE[status].bar}`}
                 />
-                {
-                  {
-                    available: 'Disponible',
-                    booked: 'Ocupado',
-                    groupAvailable: 'Grupal disponible',
-                    group: 'Grupal ocupada',
-                    blocked: 'Bloqueado',
-                  }[status]
-                }
+                {STATUS_LABEL[status]}
               </button>
             </li>
           ))}

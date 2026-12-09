@@ -117,6 +117,11 @@ function schoolScope(path: string) {
   return url.pathname.match(/^\/api\/schools\/([^/]+)/)?.[1] || url.searchParams.get('schoolId')
 }
 
+export function invalidateAuthedRead(path: string) {
+  const key = `${auth.currentUser?.uid}|${path}`
+  requestCache.invalidate((candidate) => candidate === key)
+}
+
 export function invalidateAuthedCache(path?: string) {
   if (!path) {
     requestCache.invalidate()
@@ -158,14 +163,15 @@ export async function getAuthed(path: string, timeoutMs?: number) {
   const ttl =
     pathname === '/api/admin/overview'
       ? 15_000
-      : pathname === '/api/schools'
+      : pathname === '/api/schools' ||
+          /^\/api\/schools\/[^/]+\/(students|teachers|locations)$/.test(pathname) ||
+          pathname === '/api/coach/students' ||
+          pathname === '/api/coach/student-tags'
         ? 60_000
         : /^\/api\/schools\/[^/]+\/(students|classes|teachers|agenda|locations|invitations|class-requests|access-requests|setup)(?:\/|$)/.test(
               pathname
             ) ||
             pathname === '/api/coach/agenda' ||
-            pathname === '/api/coach/student-tags' ||
-            pathname === '/api/coach/students' ||
             pathname === '/api/payments'
           ? 15_000
           : 0

@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FaCrown, FaPersonSwimming } from 'react-icons/fa6'
-import { FiCreditCard, FiGrid, FiShare2, FiShield } from 'react-icons/fi'
+import { FiCreditCard, FiGrid, FiShare2 } from 'react-icons/fi'
 import { GiWhistle } from 'react-icons/gi'
+import { LuUsersRound } from 'react-icons/lu'
 import { AthleteCredentialDialog } from '@/components/profile/AthleteCredentialButton'
 import ProfileShareDialog from '@/components/profile/ProfileShareDialog'
 import { useRole } from '@/context/RoleContext'
@@ -20,7 +21,7 @@ import { ROLE_LABEL, SECONDARY_NAV_BY_ROLE } from './nav-config'
 const ROLE_PILL_LABEL: Record<RoleName, string> = {
   athlete: 'atleta',
   coach: 'coach',
-  school: 'coordinador',
+  school: 'club',
   admin: 'admin',
 }
 
@@ -72,7 +73,7 @@ export default function RoleSwitcher({
         ? FaPersonSwimming
         : displayedRole === 'admin'
           ? FaCrown
-          : FiShield
+          : LuUsersRound
   const coachRoleLabel = terminology.schoolId
     ? capitalizeSchoolTerm(terminology.coachSingular)
     : ROLE_LABEL.coach
@@ -375,7 +376,7 @@ export default function RoleSwitcher({
                   className={modeItemClassName('school')}
                 >
                   <span className="flex items-center gap-2">
-                    <FiShield aria-hidden="true" className="size-4 shrink-0" />
+                    <LuUsersRound aria-hidden="true" className="size-4 shrink-0" />
                     Modo {ROLE_LABEL.school}
                   </span>
                 </button>

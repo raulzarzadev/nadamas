@@ -7,6 +7,7 @@ import ClassEvaluationForm from '@/components/bookings/ClassEvaluationForm'
 import PaymentsPanel from '@/components/payments/PaymentsPanel'
 import AdditionalProfileCreateModal from '@/components/profile/AdditionalProfileCreateModal'
 import ScheduleViews from '@/components/schedule/ScheduleViews'
+import { useScheduleWeek } from '@/components/schedule/useScheduleWeek'
 import { PLAN_LIMIT_MEMBER_MESSAGE } from '@/components/subscriptions/PlanLimitNotice'
 import ScheduleTag from '@/components/ui/schedule-tag'
 import { useUser } from '@/context/UserContext'
@@ -18,7 +19,7 @@ import {
   AuthedApiError,
   deleteAuthed,
   getAuthed,
-  invalidateAuthedCache,
+  invalidateAuthedRead,
   postAuthed,
 } from '@/lib/client/authed-api'
 import { useSchoolAgendaUpdates } from '@/lib/client/use-school-agenda-updates'
@@ -238,7 +239,7 @@ export default function AthleteSchoolSchedule({
     const endpoints = JSON.parse(paymentScopeKey) as string[]
     Promise.all(
       endpoints.map(async (endpoint) => {
-        invalidateAuthedCache(endpoint)
+        invalidateAuthedRead(endpoint)
         const response = await getAuthed(endpoint)
         return [endpoint, await response.json()] as const
       })
@@ -438,15 +439,7 @@ export default function AthleteSchoolSchedule({
     void load()
   })
 
-  const week = useMemo(
-    () =>
-      Array.from({ length: 7 }, (_, index) => {
-        const date = new Date(`${selectedDate}T12:00:00`)
-        date.setDate(date.getDate() + index)
-        return date
-      }),
-    [selectedDate]
-  )
+  const week = useScheduleWeek(selectedDate)
   const coachNames = agenda?.coachNames || {}
   const schoolLabels =
     (agenda as (CoachAgendaPayload & { schoolLabels?: Record<string, string> }) | null)

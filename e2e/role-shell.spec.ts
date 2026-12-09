@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { destinationForRole } from '../lib/role-destination'
 
-test('el modo escuela abre Horarios por defecto', () => {
+test('el modo Club abre Horarios por defecto', () => {
   expect(destinationForRole('school')).toBe('/school/classes')
 })
 

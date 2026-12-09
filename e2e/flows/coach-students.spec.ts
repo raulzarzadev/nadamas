@@ -393,14 +393,14 @@ test('coach: vista horizontal (dia/semana) y escritorio', async () => {
   const page = cpage
   test.setTimeout(120000)
   await gotoApp(page, '/coach/agenda')
-  await page.getByRole('button', { name: 'Vista horizontal' }).click()
+  await page.getByRole('button', { name: 'Semana', exact: true }).click()
   await page.waitForTimeout(1500)
   await snap(page, 't6-horizontal')
   // FINDING: day view legend uses blue for 'Grupal ocupada' while week view paints taken grupal green.
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.waitForTimeout(1000)
   await snap(page, 't6-desktop-horizontal')
-  await page.getByRole('button', { name: 'Vista vertical' }).click()
+  await page.getByRole('button', { name: 'Día', exact: true }).click()
   await page.waitForTimeout(1000)
   await snap(page, 't6-desktop-vertical')
   await page.setViewportSize({ width: 390, height: 844 })

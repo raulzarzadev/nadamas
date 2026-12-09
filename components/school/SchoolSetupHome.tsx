@@ -19,7 +19,7 @@ import {
 import HomeActionLink from '@/components/Home/HomeActionLink'
 import Sheet from '@/components/ui/sheet'
 import { SchoolSetupCRUD } from '@/firebase/school-setup/main'
-import { getCachedAuthedData, invalidateAuthedCache } from '@/lib/client/authed-api'
+import { getCachedAuthedData, invalidateAuthedRead } from '@/lib/client/authed-api'
 import { copyTextToClipboard } from '@/lib/client/copy-to-clipboard'
 import { getShareablePublicSchoolUrl } from '@/lib/client/school-public-url'
 import type { SchoolSetupSnapshot } from '@/lib/school-setup'
@@ -86,7 +86,7 @@ function SetupChecklist({
     void load()
     const timer = window.setInterval(() => setNow(Date.now()), 60000)
     const refresh = () => {
-      invalidateAuthedCache(endpoint)
+      invalidateAuthedRead(endpoint)
       void load()
     }
     window.addEventListener('focus', refresh)
@@ -204,7 +204,7 @@ function SetupChecklist({
               className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline"
               disabled={loading}
               onClick={() => {
-                invalidateAuthedCache(endpoint)
+                invalidateAuthedRead(endpoint)
                 void load()
               }}
             >

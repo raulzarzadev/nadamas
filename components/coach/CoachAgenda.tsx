@@ -27,6 +27,7 @@ import ClassQuickActions, {
   quickActionButtonClass,
 } from '@/components/coach/ClassQuickActions'
 import ScheduleViews from '@/components/schedule/ScheduleViews'
+import { useScheduleWeek } from '@/components/schedule/useScheduleWeek'
 import SchoolReassignStudent from '@/components/school/SchoolReassignStudent'
 import { planLimitMemberMessageOf } from '@/components/subscriptions/PlanLimitNotice'
 import ClassCard from '@/components/ui/class-card'
@@ -85,21 +86,11 @@ function bookingSlotKey(booking: Pick<Booking, 'date' | 'startTime'>) {
 }
 
 function replaceMonthHours(
-  current: Record<string, string[]>,
+  current: Record<string, CoachAvailableSlot[]>,
   month: string,
   slots: CoachAvailableSlot[]
 ) {
-  const next = Object.fromEntries(
-    Object.entries(current).filter(([date]) => !date.startsWith(month))
-  ) as Record<string, string[]>
-  for (const slot of slots) {
-    if (slot.status === 'booked') continue
-    const times = next[slot.date] || []
-    if (!times.includes(slot.startTime)) times.push(slot.startTime)
-    next[slot.date] = times
-  }
-  for (const times of Object.values(next)) times.sort()
-  return next
+  return { ...current, [month]: slots }
 }
 
 function activeClassSlotCount(
@@ -277,7 +268,9 @@ export default function CoachAgenda({
       blocks: fullAgenda.blocks.filter((block) => block.coachId === coachId),
     }
   }, [fullAgenda, localSchoolFilter, coachId])
-  const [scheduleHoursByDate, setScheduleHoursByDate] = useState<Record<string, string[]>>(() =>
+  const [scheduleHoursByDate, setScheduleHoursByDate] = useState<
+    Record<string, CoachAvailableSlot[]>
+  >(() =>
     fullAgenda ? replaceMonthHours({}, selectedDate.slice(0, 7), fullAgenda.availableSlots) : {}
   )
   const [loadedCoachId, setLoadedCoachId] = useState<string | undefined>(coachId)
@@ -484,7 +477,7 @@ export default function CoachAgenda({
         setError(GENERIC_USER_ERROR)
         setAgenda({ bookings: [], availableSlots: [], blocks: [], offerings: [] })
         setScheduleHoursByDate((current) =>
-          Object.fromEntries(Object.entries(current).filter(([date]) => !date.startsWith(month)))
+          Object.fromEntries(Object.entries(current).filter(([key]) => key !== month))
         )
         setLoadedCoachId(undefined)
       }
@@ -500,10 +493,7 @@ export default function CoachAgenda({
     void loadAgenda(monthOfSelected)
   })
 
-  const weekDates = useMemo(() => {
-    const start = new Date(`${selectedDate}T12:00:00`)
-    return Array.from({ length: 7 }, (_, index) => addDays(start, index))
-  }, [selectedDate])
+  const weekDates = useScheduleWeek(selectedDate)
 
   const changeWeek = (delta: number) =>
     setSelectedDate(dateKey(addDays(new Date(`${selectedDate}T12:00:00`), delta * 7)))
@@ -624,9 +614,10 @@ export default function CoachAgenda({
     return { booked, total }
   }, [weekDates, dayStatuses])
 
-  const existingTimesByDate = useMemo(() => {
-    return scheduleHoursByDate
-  }, [scheduleHoursByDate])
+  const editorSlots = useMemo(
+    () => Object.values(scheduleHoursByDate).flat(),
+    [scheduleHoursByDate]
+  )
 
   const whatsappDayRows = useMemo<WhatsappScheduleDay[]>(() => {
     return weekDates
@@ -1406,7 +1397,8 @@ export default function CoachAgenda({
     mode: HoursMode,
     dates: string[],
     times: string[],
-    groupType?: CoachOfferingGroup
+    groupType: CoachOfferingGroup,
+    targets: string[]
   ) => {
     if (!selfUid) {
       setError(
@@ -1420,37 +1412,70 @@ export default function CoachAgenda({
     }
     setNotice(null)
     run(async () => {
-      if (mode === 'add' && manageSchoolSchedule && schoolId && !coachId) {
-        const targets = [
-          ...new Set(
-            scheduleCoachOptions
-              .filter((coach) => coach.id && coach.id !== UNASSIGNED_SCHOOL_COACH_ID)
-              .map((coach) => coach.id)
-          ),
-        ]
+      if (manageSchoolSchedule && schoolId && (scheduleCoachOptions.length || !coachId)) {
+        let skipped = 0
         if (!targets.length) throw new Error('SCHEDULE_NO_COACHES')
         const pairs = dates.flatMap((date) => times.map((time) => ({ date, time })))
         for (const targetCoachId of targets) {
-          const response = await getAuthed(
-            `/api/schools/${encodeURIComponent(schoolId)}/agenda?month=${monthOfSelected}&coachId=${encodeURIComponent(targetCoachId)}`
+          const months = [...new Set(dates.map((date) => date.slice(0, 7)))]
+          const agendas = await Promise.all(
+            months.map(async (month) => {
+              const response = await getAuthed(
+                `/api/schools/${encodeURIComponent(schoolId)}/agenda?month=${month}&coachId=${encodeURIComponent(targetCoachId)}`
+              )
+              return (await response.json()) as CoachAgendaPayload
+            })
           )
-          const targetAgenda = (await response.json()) as CoachAgendaPayload
+          const targetAgenda = agendas[0]
           const targetOfferings = targetAgenda.offerings || []
           const current = targetOfferings[0]
-          const base = current ?? createOffering()
-          const next = offeringWithHours(base, dates, times, base.durationMinutes ?? 60, groupType)
           const targetEndpoint = scheduleEndpointFor(targetCoachId)
-          for (const block of targetAgenda.blocks || []) {
-            if (pairs.some((pair) => blockCoversClassAt(block, pair.date, pair.time))) {
-              await deleteAuthed(`${targetEndpoint}?id=${encodeURIComponent(block.id)}`)
-            }
+          const bookings = agendas.flatMap((item) => item.bookings)
+          const editable =
+            mode === 'add'
+              ? pairs
+              : pairs.filter(
+                  (pair) =>
+                    !bookings.some(
+                      (booking) =>
+                        booking.status !== 'cancelled' &&
+                        booking.date === pair.date &&
+                        booking.startTime === pair.time
+                    )
+                )
+          skipped += pairs.length - editable.length
+          if (!editable.length || (mode === 'remove' && !current)) continue
+          const blockIds = new Set(
+            agendas
+              .flatMap((item) => item.blocks || [])
+              .filter((block) =>
+                editable.some((pair) => blockCoversClassAt(block, pair.date, pair.time))
+              )
+              .map((block) => block.id)
+          )
+          for (const id of blockIds)
+            await deleteAuthed(`${targetEndpoint}?id=${encodeURIComponent(id)}`)
+          if (mode === 'remove') {
+            await postAuthed(targetEndpoint, {
+              classOfferings: offeringsWithoutHours(targetOfferings, editable),
+            })
+          } else {
+            const base = current ?? createOffering()
+            const next = offeringWithHours(
+              base,
+              dates,
+              times,
+              base.durationMinutes ?? 60,
+              groupType
+            )
+            await postAuthed(targetEndpoint, {
+              classOfferings: current
+                ? targetOfferings.map((item) => (item.id === next.id ? next : item))
+                : [next],
+            })
           }
-          await postAuthed(targetEndpoint, {
-            classOfferings: current
-              ? targetOfferings.map((item) => (item.id === next.id ? next : item))
-              : [...targetOfferings, next],
-          })
         }
+        if (skipped) setNotice(`Se conservaron ${skipped} horarios ocupados.`)
         closeScheduleEditor()
         return
       }
@@ -2617,12 +2642,13 @@ export default function CoachAgenda({
   const hoursEditor = hoursEditorOpen ? (
     <ScheduleHoursEditor
       defaultDate={selectedDate}
-      existingTimesByDate={existingTimesByDate}
+      slots={editorSlots}
+      saving={busy}
       busy={busy || !agenda || (manageSchoolSchedule && loadedCoachId !== requestCoachId)}
       error={error}
       coachOptions={allowSchoolScheduleEdit ? scheduleCoachOptions : []}
       selectedCoachId={coachId}
-      onCoachChange={onScheduleCoachChange}
+      canSelectCoaches={Boolean(onScheduleCoachChange)}
       onWeekChange={(weekStart) => setSelectedDate(dateKey(weekStart))}
       onClose={closeScheduleEditor}
       onSubmit={applyHours}

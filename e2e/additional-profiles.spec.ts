@@ -531,7 +531,7 @@ test('los Adicionales pertenecen a su cuenta y se vinculan a la escuela sin rol 
       name: 'Asignar clases a Persona adulta',
     })
     await assignmentDialog.getByRole('button', { name: 'Semana siguiente', exact: true }).click()
-    await assignmentDialog.getByRole('button', { name: 'Vista vertical', exact: true }).click()
+    await assignmentDialog.getByRole('button', { name: 'Día', exact: true }).click()
     await assignmentDialog
       .getByRole('button', {
         name: new RegExp(`^[^ ]+ ${new Date(`${futureClassDate}T12:00:00`).getDate()}(?:$|:)`),
@@ -597,7 +597,7 @@ test('los Adicionales pertenecen a su cuenta y se vinculan a la escuela sin rol 
       ],
     })
     await directorPage.goto('/school/classes')
-    await directorPage.getByRole('button', { name: 'Vista vertical', exact: true }).click()
+    await directorPage.getByRole('button', { name: 'Día', exact: true }).click()
     await directorPage
       .getByRole('button', { name: 'Detalles del horario', exact: true })
       .first()
@@ -806,7 +806,7 @@ test('los Adicionales pertenecen a su cuenta y se vinculan a la escuela sin rol 
       ).status()
     ).toBe(200)
     await expect(coachPage.getByText('16:00', { exact: true })).toBeVisible()
-    await coachPage.getByRole('button', { name: 'Vista vertical', exact: true }).click()
+    await coachPage.getByRole('button', { name: 'Día', exact: true }).click()
     await coachPage
       .getByRole('button', {
         name: new RegExp(`^[^ ]+ ${new Date(`${syncDate}T12:00:00`).getDate()}:`),

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { getAuthed, invalidateAuthedCache } from '@/lib/client/authed-api'
+import { getAuthed, invalidateAuthedRead } from '@/lib/client/authed-api'
 import type { AppNotification } from '@/lib/notification'
 
 export default function useProfileInvitations(uid?: string, refresh?: boolean) {
@@ -11,7 +11,7 @@ export default function useProfileInvitations(uid?: string, refresh?: boolean) {
     if (!uid) return
     let active = true
     const path = '/api/athlete-profile-invitations'
-    if (refresh !== false) invalidateAuthedCache(path)
+    if (refresh !== false) invalidateAuthedRead(path)
     getAuthed(path)
       .then((response) => response.json())
       .then((payload: { notifications?: AppNotification[] }) => {

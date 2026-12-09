@@ -79,7 +79,7 @@ export default function PaymentsWorkspace({ mode }: { mode: 'school' | 'coach' |
   if (mode === 'coach' && (tenant || params.get('schoolId')))
     return (
       <p role="status" className="text-sm">
-        Los pagos de la escuela solo están disponibles en Modo Coordinador.
+        Los pagos de la escuela solo están disponibles en Modo Club.
       </p>
     )
   const scopeSchool =

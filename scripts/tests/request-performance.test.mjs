@@ -174,6 +174,15 @@ test('auth API cache isolates users and invalidates only changed school labels',
   }
   await api.postAuthed('/api/schools/a/students', { name: 'Ana' })
   for (const path of paths) assert.equal(api.getCachedAuthedData(path), undefined, path)
+  const students = '/api/schools/a/students'
+  const setup = '/api/schools/a/setup'
+  await api.getAuthed(students)
+  await api.getAuthed(setup)
+  const beforeRefresh = calls.length
+  api.invalidateAuthedRead(setup)
+  await api.getAuthed(students)
+  await api.getAuthed(setup)
+  assert.deepEqual(calls.slice(beforeRefresh), [`GET ${setup}`])
   const beforeOverview = calls.length
   await api.getAuthed('/api/admin/overview')
   await api.getAuthed('/api/admin/overview')

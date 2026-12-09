@@ -15,7 +15,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: '¿Puedo usar nadamas sin pertenecer a una escuela?',
-    a: 'Sí. Puedes explorar clases como atleta o activar el modo entrenador para gestionar tus propios horarios y alumnos. El modo coordinador es para administrar una escuela.',
+    a: 'Sí. Puedes explorar clases como atleta o activar el modo entrenador para gestionar tus propios horarios y alumnos. El modo Club es para administrar una escuela.',
   },
   {
     q: '¿Hay clases particulares y grupales?',

@@ -72,7 +72,7 @@ const JOURNEYS = [
     href: '/login?redirectTo=%2Fschool%2Fcreate',
     tone: 'dark',
     image: '/recursos/modo-coordinador.png',
-    imageAlt: 'Guía del modo coordinador para administrar una escuela de natación',
+    imageAlt: 'Guía del modo Club para administrar una escuela de natación',
     photo: null,
     photoAlt: '',
     credit: null,

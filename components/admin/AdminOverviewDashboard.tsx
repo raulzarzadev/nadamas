@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { FiArrowRight, FiRefreshCw } from 'react-icons/fi'
 import type { AdminOverview, AdminPersonRole } from '@/lib/admin-overview'
-import { getAuthed, getCachedAuthedData, invalidateAuthedCache } from '@/lib/client/authed-api'
+import { getAuthed, getCachedAuthedData, invalidateAuthedRead } from '@/lib/client/authed-api'
 import { GENERIC_USER_ERROR, reportInternalError } from '@/lib/user-facing-error'
 import AdminOverviewLists, { type AdminOverviewTab } from './AdminOverviewLists'
 
@@ -46,7 +46,7 @@ export default function AdminOverviewDashboard({ section }: { section?: AdminOve
   }, [reload])
 
   function refresh() {
-    invalidateAuthedCache(OVERVIEW_URL)
+    invalidateAuthedRead(OVERVIEW_URL)
     setReload((value) => value + 1)
   }
   function openTab(next: AdminOverviewTab, nextRole: AdminPersonRole | 'all' = 'all') {

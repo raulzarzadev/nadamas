@@ -66,7 +66,7 @@ test('el subdominio fija la escuela, su marca y los permisos de cada modo', asyn
     await page.waitForURL((url) => !url.pathname.includes('/login'))
   }
   const selectDayWithAvailability = async () => {
-    await page.getByRole('button', { name: 'Vista vertical', exact: true }).click()
+    await page.getByRole('button', { name: 'Día', exact: true }).click()
     await page
       .getByRole('button', { name: /1 disponibles/ })
       .first()

@@ -80,7 +80,7 @@ export default function ScheduleViews({
   /** Replaces the day list (toolbar and week navigation stay), e.g. "no hours this week". */
   emptyState?: ReactNode
 }) {
-  const [view, setView] = useState<'vertical' | 'horizontal'>('horizontal')
+  const [view, setView] = useState<'Día' | 'Semana' | 'Mes'>('Semana')
   const weekSlots = slots.filter((slot) => days.some((day) => dayKey(day) === slot.date))
   return (
     <div className="grid min-w-0 gap-3">
@@ -88,46 +88,29 @@ export default function ScheduleViews({
         <div className="contents">{title}</div>
         {toolbarActions}
         <div className="flex shrink-0 items-center gap-2">
-          <span className="text-xs font-semibold text-(--c-text-2)">Vista</span>
           <fieldset
             aria-label="Visualización de horarios"
             className="inline-flex rounded-full border border-(--c-border) bg-(--c-surface) p-0.5"
           >
-            {(['horizontal', 'vertical'] as const).map((option) => (
+            {(['Día', 'Semana', 'Mes'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
-                aria-label={`Vista ${option}`}
-                title={`Vista ${option}`}
                 aria-pressed={view === option}
                 onClick={() => setView(option)}
-                className={`grid size-8 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong) ${view === option ? 'bg-(--c-ocean) text-white' : 'text-(--c-ocean) hover:bg-white'}`}
+                className={`grid min-h-10 place-items-center px-3 text-sm font-semibold rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong) ${view === option ? 'bg-(--c-ocean) text-white' : 'text-(--c-ocean) hover:bg-white'}`}
               >
-                <svg
-                  aria-hidden="true"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                >
-                  {option === 'vertical' ? (
-                    <path d="M5 4v12M10 4v12M15 4v12" />
-                  ) : (
-                    <path d="M4 7h12M4 13h12" />
-                  )}
-                </svg>
+                {option}
               </button>
             ))}
           </fieldset>
         </div>
       </div>
       {description}
-      {view === 'vertical' ? (
+      {view !== 'Semana' ? (
         <>
           <CoachAgendaDateSelector
+            period={view}
             selectedDate={selectedDate}
             monthCount={monthCount}
             weekCount={weekCount}

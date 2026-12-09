@@ -2,7 +2,7 @@
 
 import InfoModal from '@comps/ui/info-modal'
 import Sheet from '@comps/ui/sheet'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FiChevronLeft, FiChevronRight, FiInfo, FiPlus, FiX } from 'react-icons/fi'
 import CoachBadge from '@/components/ui/coach-badge'
 import { useSchoolTerminology } from '@/context/SchoolTerminologyContext'
@@ -25,6 +25,8 @@ export interface ScheduleCoachOption {
   name: string
 }
 
+const NO_COACHES: ScheduleCoachOption[] = []
+
 function todayKey() {
   return dateKey(new Date())
 }
@@ -35,33 +37,36 @@ function todayKey() {
  */
 export default function ScheduleHoursEditor({
   defaultDate,
-  existingTimesByDate,
+  slots,
   busy,
+  saving,
   error,
   onClose,
   onSubmit,
-  coachOptions = [],
+  coachOptions = NO_COACHES,
   selectedCoachId,
-  onCoachChange,
+  canSelectCoaches,
   onWeekChange,
   targetOptions = [],
   selectedTarget,
   onTargetChange,
 }: {
   defaultDate?: string
-  existingTimesByDate: Record<string, string[]>
+  slots: Array<{ date: string; startTime: string; status: string; coachId: string }>
   busy: boolean
+  saving: boolean
   error?: string | null
   onClose: () => void
   onSubmit: (
     mode: HoursMode,
     dates: string[],
     times: string[],
-    groupType: CoachOfferingGroup
+    groupType: CoachOfferingGroup,
+    targets: string[]
   ) => void
   coachOptions?: ScheduleCoachOption[]
   selectedCoachId?: string
-  onCoachChange?: (coachId: string) => void
+  canSelectCoaches?: boolean
   onWeekChange?: (weekStart: Date) => void
   /** Destination selector (personal vs school): hours are saved to the selected target. */
   targetOptions?: Array<{ id: string; label: string }>
@@ -79,6 +84,22 @@ export default function ScheduleHoursEditor({
   const [hoursModalOpen, setHoursModalOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
 
+  const [chosen, setChosen] = useState<string[]>(() => (selectedCoachId ? [selectedCoachId] : []))
+  const targets = useMemo(
+    () => chosen.filter((id) => coachOptions.some((coach) => coach.id === id)),
+    [chosen, coachOptions]
+  )
+  const existingTimesByDate = useMemo(() => {
+    const byDate: Record<string, string[]> = {}
+    for (const slot of slots) {
+      if (slot.status === 'booked' || (coachOptions.length && !targets.includes(slot.coachId)))
+        continue
+      byDate[slot.date] ??= []
+      const times = byDate[slot.date]
+      if (!times.includes(slot.startTime)) times.push(slot.startTime)
+    }
+    return byDate
+  }, [slots, targets, coachOptions.length])
   useEffect(() => {
     if (mode !== 'remove') return
     setTimes(new Set(existingTimesForSelectedDates(existingTimesByDate, dates)))
@@ -97,9 +118,9 @@ export default function ScheduleHoursEditor({
   }
 
   const allCoaches = coachOptions.filter((coach) => coach.id !== UNASSIGNED_SCHOOL_COACH_ID)
-  const addForAll = mode === 'add' && coachOptions.length > 0 && !selectedCoachId
-  const coachSelectionRequired = coachOptions.length > 0 && !selectedCoachId && mode === 'remove'
-  const classesPerDay = times.size * (addForAll ? allCoaches.length : 1)
+  const addForAll = mode === 'add' && targets.length > 1
+  const coachSelectionRequired = coachOptions.length > 0 && !targets.length
+  const classesPerDay = times.size * (coachOptions.length ? targets.length : 1)
   const totalSchedules = dates.size * classesPerDay
   const canSubmit =
     dates.size > 0 &&
@@ -115,15 +136,19 @@ export default function ScheduleHoursEditor({
       open
       onClose={onClose}
       label="Editar horas"
+      title="Editar horas"
+      closeDisabled={saving}
       keyboardAware
       fullBleedMobile
       showFooterClose={false}
     >
       <div className="flex max-h-[calc(var(--sheet-viewport-height,100dvh)-0.5rem)] w-full flex-col overflow-hidden sm:max-h-[min(calc(var(--sheet-viewport-height,100dvh)-2rem),44rem)]">
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-3 sm:px-0 sm:pb-0">
+        <div
+          inert={saving}
+          className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-3 sm:px-0 sm:pb-0"
+        >
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-xl font-bold text-[var(--c-ocean)]">Editar horas</h3>
               <button
                 type="button"
                 onClick={() => setInfoOpen((open) => !open)}
@@ -185,14 +210,25 @@ export default function ScheduleHoursEditor({
               </legend>
               <div className="flex flex-wrap gap-2">
                 {[{ id: '', name: 'Todos' }, ...coachOptions].map((coach) => {
-                  const selected = coach.id === (selectedCoachId || '')
+                  const selected = coach.id
+                    ? targets.includes(coach.id)
+                    : allCoaches.length > 0 && allCoaches.every((item) => targets.includes(item.id))
                   return (
                     <button
                       key={coach.id}
                       type="button"
                       aria-pressed={selected}
-                      disabled={busy || !onCoachChange}
-                      onClick={() => onCoachChange?.(coach.id)}
+                      disabled={busy || !canSelectCoaches}
+                      onClick={() => {
+                        if (!coach.id) setChosen(selected ? [] : allCoaches.map((item) => item.id))
+                        else if (selected) setChosen(targets.filter((id) => id !== coach.id))
+                        else if (coach.id === UNASSIGNED_SCHOOL_COACH_ID) setChosen([coach.id])
+                        else
+                          setChosen([
+                            ...targets.filter((id) => id !== UNASSIGNED_SCHOOL_COACH_ID),
+                            coach.id,
+                          ])
+                      }}
                       className={`min-h-8 rounded-full border px-2.5 py-1 text-xs font-bold [&>span]:border-0 [&>span]:bg-transparent [&>span]:p-0 [&>span]:text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--c-aqua-strong)] disabled:cursor-not-allowed disabled:opacity-60 ${
                         selected
                           ? 'border-[var(--c-ocean)] bg-[var(--c-ocean)] text-white'
@@ -202,6 +238,7 @@ export default function ScheduleHoursEditor({
                       {coach.id ? (
                         <CoachBadge
                           name={coach.name}
+                          selected={selected}
                           unassigned={coach.id === UNASSIGNED_SCHOOL_COACH_ID}
                         />
                       ) : (
@@ -213,7 +250,7 @@ export default function ScheduleHoursEditor({
               </div>
               {coachSelectionRequired && (
                 <p className="text-xs text-[var(--c-text-2)]">
-                  Elige {coachSingular} para editar sus horarios.
+                  Selecciona uno o varios profes para editar sus horarios.
                 </p>
               )}
             </fieldset>
@@ -413,8 +450,8 @@ export default function ScheduleHoursEditor({
               {dates.size} {dates.size === 1 ? 'día' : 'días'} ·{' '}
               {addForAll && (
                 <>
-                  {allCoaches.length}{' '}
-                  {allCoaches.length === 1
+                  {targets.length}{' '}
+                  {targets.length === 1
                     ? coachSingular
                     : terminology.schoolId
                       ? terminology.coachPlural
@@ -426,9 +463,13 @@ export default function ScheduleHoursEditor({
               <span className="text-[var(--c-ocean)]">{totalSchedules} en total</span>
             </p>
           )}
+          <span role="status" className="sr-only">
+            {saving ? 'Guardando, espera…' : ''}
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={saving}
               onClick={onClose}
               className="min-h-12 rounded-full px-5 text-sm font-bold text-[var(--c-text-2)] hover:text-[var(--c-ocean)]"
             >
@@ -437,22 +478,26 @@ export default function ScheduleHoursEditor({
             <button
               type="button"
               disabled={!canSubmit}
-              onClick={() => onSubmit(mode, [...dates], [...times], groupType)}
+              onClick={() => onSubmit(mode, [...dates], [...times], groupType, targets)}
               className={`min-h-12 flex-1 rounded-full font-bold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${
                 isRemove
                   ? 'bg-rose-500 hover:bg-rose-600'
                   : 'bg-[var(--c-aqua-strong)] hover:bg-[var(--c-ocean-mid)]'
               }`}
             >
-              {!isRemove
-                ? totalSchedules > 0
-                  ? `Agregar ${totalSchedules} ${totalSchedules === 1 ? 'horario' : 'horarios'}`
-                  : 'Agregar horarios'
-                : removalCount === 1
-                  ? 'Quitar este horario'
-                  : removalCount > 1
-                    ? `Quitar estos ${removalCount} horarios`
-                    : 'Quitar horarios'}
+              {saving
+                ? 'Guardando, espera…'
+                : !isRemove
+                  ? totalSchedules > 0
+                    ? `Agregar ${totalSchedules} ${totalSchedules === 1 ? 'horario' : 'horarios'}`
+                    : 'Agregar horarios'
+                  : targets.length > 1
+                    ? 'Quitar horarios seleccionados'
+                    : removalCount === 1
+                      ? 'Quitar este horario'
+                      : removalCount > 1
+                        ? `Quitar estos ${removalCount} horarios`
+                        : 'Quitar horarios'}
             </button>
           </div>
         </div>

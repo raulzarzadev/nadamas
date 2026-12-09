@@ -8,10 +8,10 @@ Las pantallas autenticadas deben reutilizar `lib/client/authed-api.ts`. Usar `ge
 
 | Recurso | Vigencia en memoria |
 | --- | --- |
-| `/api/schools` | 60 segundos |
+| `/api/schools`, listas de alumnos, entrenadores y ubicaciones de la escuela, `/api/coach/students` y `/api/coach/student-tags` | 60 segundos |
 | `/api/admin/overview` | 15 segundos; acceso exclusivo de administrador |
-| `/api/schools/:id/students`, `classes`, `teachers`, `agenda`, `locations`, `invitations`, `class-requests`, `access-requests`, `setup` y sus subrutas | 15 segundos |
-| `/api/coach/student-tags`, `/api/coach/students`, `/api/coach/agenda` | 15 segundos |
+| `/api/schools/:id/students`, `classes`, `teachers`, `agenda`, `locations`, `invitations`, `class-requests`, `access-requests`, `setup` y sus subrutas, salvo las listas anteriores | 15 segundos |
+| `/api/payments`, `/api/coach/agenda` | 15 segundos |
 | Otras rutas | Solo comparte peticiones pendientes |
 
 La clave incluye el usuario autenticado y la URL exacta, incluidos sus parámetros y su orden. Construir URLs de forma consistente para compartir lecturas. La caché tiene un límite de 128 entradas, vive solo en memoria y se limpia al cambiar de usuario. Las peticiones fallidas no se guardan. No sustituye los controles de acceso del servidor ni reduce el costo de la primera lectura a Firestore.
@@ -49,6 +49,8 @@ const { labels, assignments } = await response.json()
 ## Guardar y actualizar
 
 Las reservas del atleta se comparten en Redux (`lib/store/athlete-bookings.ts`), mediante el provider de la aplicación. La navegación, agenda, resumen y selector de entrenadores reutilizan `ensureAthleteBookings(uid)`; la primera carga usa `getAuthed` y las siguientes reutilizan el estado. El contador de Horarios se deriva de esa misma lista, sin peticiones propias ni eventos del navegador. Después de inscribir, aplicar `bookingActions.upsert` con las reservas devueltas por la mutación; después de cancelar, aplicar `bookingActions.cancelled`. No volver a consultar reservas para actualizar el contador. El estado se limpia al cambiar de usuario; una respuesta de la sesión anterior no puede poblar la nueva. Las notificaciones externas de agenda pueden pedir una actualización explícita con `ensureAthleteBookings(uid, true)`.
+
+Para refrescar una sola consulta, usar `invalidateAuthedRead(path)`. Esto conserva las demás respuestas al abrir notificaciones, consultar saldos o actualizar el resumen.
 
 Los helpers de mutación invalidan la caché antes de la petición y al terminar, incluso si falla:
 

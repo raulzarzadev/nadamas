@@ -169,7 +169,7 @@ export default function CreateSchoolPage() {
         <div className="overflow-hidden rounded-[var(--r-md)] border border-(--c-border) bg-white shadow-[var(--shadow-sm)]">
           <div className="bg-(--c-ocean) px-6 py-8 text-white sm:px-8">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-(--c-aqua-light)">
-              Modo escuela
+              Modo Club
             </p>
             <h1 className="mt-2 text-3xl font-extrabold">{ownedSchool.name}</h1>
             <p className="mt-2 text-white/75">
@@ -210,7 +210,7 @@ export default function CreateSchoolPage() {
       </Link>
       <div>
         <p className="text-sm font-bold uppercase tracking-[0.18em] text-(--c-aqua-strong)">
-          Modo escuela
+          Modo Club
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-(--c-ocean)">Crea tu escuela</h1>
         <p className="mt-2 max-w-xl text-(--c-text-2)">

@@ -31,7 +31,7 @@ ${features}
 
 - Modo atleta: explorar entrenadores y escuelas, reservar o solicitar clases, ver credencial digital, pagos y progreso.
 - Modo entrenador: publicar horarios, gestionar alumnos, crear planes, pasar lista y registrar entrenos y evaluaciones.
-- Modo coordinador: crear una escuela, invitar entrenadores, administrar alumnos, horarios, pagos y reportes de asistencia.
+- Modo Club: crear una escuela, invitar entrenadores, administrar alumnos, horarios, pagos y reportes de asistencia.
 
 ## Páginas públicas principales
 

@@ -139,7 +139,7 @@ const views: Record<string, { label: string; intro: string; lanes: Lane[] }> = {
         ],
       },
       {
-        title: 'Coordinador',
+        title: 'Modo Club',
         nodes: [
           {
             title: 'Escuela',

@@ -699,7 +699,7 @@ test('pagos: permisos, confirmación idempotente, reservas, devoluciones y lími
   await page.evaluate((id) => localStorage.setItem('nadamas.coachSelection', id), schoolId)
   await page.goto(`/coach/payments?schoolId=${schoolId}`)
   await expect(
-    page.getByText('Los pagos de la escuela solo están disponibles en Modo Coordinador.')
+    page.getByText('Los pagos de la escuela solo están disponibles en Modo Club.')
   ).toBeVisible()
   await expect(
     page
