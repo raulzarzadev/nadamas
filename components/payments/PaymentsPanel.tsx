@@ -37,6 +37,8 @@ export default function PaymentsPanel({
   settingsSlot,
   collections = false,
   onPurchased,
+  lockStudent = false,
+  onChanged,
 }: {
   endpoint: string
   initialStudentId?: string
@@ -53,6 +55,10 @@ export default function PaymentsPanel({
   // students' current/finished plans (replaces the tabs).
   collections?: boolean
   onPurchased?: () => void
+  // Opened from a student's row: only that student's plan (no search / student list).
+  lockStudent?: boolean
+  // Called after any mutation succeeds (e.g. to refresh the host list's status badges).
+  onChanged?: () => void
   initialTab?: 'account' | 'plans' | 'orders' | 'history'
 }) {
   const { user } = useUser()
@@ -131,6 +137,7 @@ export default function PaymentsPanel({
     try {
       await action()
       await reload()
+      onChanged?.()
     } catch (error) {
       setError(paymentMessage(error))
     } finally {
@@ -186,7 +193,9 @@ export default function PaymentsPanel({
   const visibleStudents = data.students.filter((item) =>
     item.name.toLocaleLowerCase('es').includes(studentSearch.trim().toLocaleLowerCase('es'))
   )
-  const products = data.products.filter((product) => data.manager || product.active)
+  // Plan editing lives in Pagos; the student sheet only lists active plans to assign.
+  const canEditPlans = data.manager && !lockStudent
+  const products = data.products.filter((product) => canEditPlans || product.active)
   const submitFooter = (form: string, label: string) => (
     <button
       type="submit"
@@ -216,7 +225,7 @@ export default function PaymentsPanel({
         )}
       <div
         className={
-          hideTitle && (!data.manager || settingsSlot)
+          lockStudent || (hideTitle && (!data.manager || settingsSlot))
             ? 'hidden'
             : 'flex min-w-0 flex-wrap items-center justify-between gap-3'
         }
@@ -250,7 +259,7 @@ export default function PaymentsPanel({
           onDownload={(order) => void download(order)}
         />
       )}
-      {data.manager && !collections && tab === 'account' && (
+      {data.manager && !lockStudent && !collections && tab === 'account' && (
         <div className="grid min-w-0 gap-2">
           <label
             className="grid min-w-0 grid-cols-1 gap-1 text-sm"
@@ -324,47 +333,72 @@ export default function PaymentsPanel({
           plansOnly || collections ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'
         }
       >
-        <nav aria-label="Secciones de pagos" className="flex flex-wrap gap-2">
-          {(
-            [
-              ['account', 'Saldos'],
-              ['plans', 'Planes'],
+        {lockStudent ? (
+          // Student sheet: one history view (balance, payments, movements) + assigning a plan.
+          <nav aria-label="Secciones del plan" className="flex flex-wrap gap-2">
+            {(
               [
-                'orders',
-                `Pagos${orders.some((order) => order.status === 'pending') ? ` · ${orders.filter((order) => order.status === 'pending').length} pendientes` : ''}`,
-              ],
-              ['history', 'Movimientos'],
-            ] as const
-          )
-            .filter(
-              ([value]) =>
-                (data.manager || value !== 'history') && !(hidePlans && value === 'plans')
-            )
-            .map(([value, label]) => (
+                ['account', 'Historial'],
+                ['plans', 'Asignar plan'],
+              ] as const
+            ).map(([value, label]) => (
               <button
                 type="button"
                 key={value}
                 onClick={() => setTab(value)}
                 aria-pressed={tab === value}
-                title={value === 'account' ? 'Saldos' : undefined}
-                aria-label={
-                  value === 'account'
-                    ? `Saldos (${account ? paymentAvailable(account, today) : 0} clases disponibles)`
-                    : undefined
-                }
                 className={`btn min-h-9 h-9 text-xs ${tab === value ? 'btn-primary' : 'btn-ghost'}`}
               >
-                {value === 'account' ? (
-                  <>
-                    Saldos <TbClockCheck aria-hidden="true" className="size-4" /> (
-                    {account ? paymentAvailable(account, today) : 0})
-                  </>
-                ) : (
-                  label
-                )}
+                {label}
+                {value === 'account' && orders.some((order) => order.status === 'pending')
+                  ? ` · ${orders.filter((order) => order.status === 'pending').length} pendientes`
+                  : ''}
               </button>
             ))}
-        </nav>
+          </nav>
+        ) : (
+          <nav aria-label="Secciones de pagos" className="flex flex-wrap gap-2">
+            {(
+              [
+                ['account', 'Saldos'],
+                ['plans', 'Planes'],
+                [
+                  'orders',
+                  `Pagos${orders.some((order) => order.status === 'pending') ? ` · ${orders.filter((order) => order.status === 'pending').length} pendientes` : ''}`,
+                ],
+                ['history', 'Movimientos'],
+              ] as const
+            )
+              .filter(
+                ([value]) =>
+                  (data.manager || value !== 'history') && !(hidePlans && value === 'plans')
+              )
+              .map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  onClick={() => setTab(value)}
+                  aria-pressed={tab === value}
+                  title={value === 'account' ? 'Saldos' : undefined}
+                  aria-label={
+                    value === 'account'
+                      ? `Saldos (${account ? paymentAvailable(account, today) : 0} clases disponibles)`
+                      : undefined
+                  }
+                  className={`btn min-h-9 h-9 text-xs ${tab === value ? 'btn-primary' : 'btn-ghost'}`}
+                >
+                  {value === 'account' ? (
+                    <>
+                      Saldos <TbClockCheck aria-hidden="true" className="size-4" /> (
+                      {account ? paymentAvailable(account, today) : 0})
+                    </>
+                  ) : (
+                    label
+                  )}
+                </button>
+              ))}
+          </nav>
+        )}
         {!data.manager && (
           <button
             type="button"
@@ -452,6 +486,10 @@ export default function PaymentsPanel({
                 cargo hasta {data.settings.cancellationHours} horas antes.
               </p>
             </section>
+          ) : lockStudent ? (
+            <p className="text-sm text-(--c-text-2)">
+              Este alumno todavía no tiene saldo en este espacio.
+            </p>
           ) : (
             <ul className="grid gap-2">
               {!visibleStudents.length && (
@@ -482,7 +520,16 @@ export default function PaymentsPanel({
         <section className="grid gap-3">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">Planes</h2>
-            {data.manager && products.length > 0 && (
+            {data.manager && lockStudent && (
+              <Link
+                href={data.scope.kind === 'school' ? '/school/payments' : '/coach/payments'}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-(--c-border) bg-white px-3 text-xs font-semibold text-(--c-ocean) transition-colors hover:bg-(--c-surface) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong)"
+              >
+                <FiEdit2 aria-hidden="true" className="size-3.5" />
+                {data.scope.kind === 'school' ? 'Editar planes de la escuela' : 'Editar mis planes'}
+              </Link>
+            )}
+            {canEditPlans && products.length > 0 && (
               <button
                 type="button"
                 onClick={() => setProductForm(null)}
@@ -493,7 +540,7 @@ export default function PaymentsPanel({
             )}
           </div>
           {!products.length &&
-            (data.manager ? (
+            (canEditPlans ? (
               <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed border-(--c-border) bg-(--c-surface) px-4 py-8 text-center">
                 <span className="grid size-12 place-items-center rounded-full bg-white text-(--c-ocean) shadow-[var(--shadow-sm)]">
                   <FiDollarSign aria-hidden="true" className="size-6" />
@@ -515,7 +562,7 @@ export default function PaymentsPanel({
             ) : (
               <p className="text-sm text-(--c-text-2)">{emptyPlansText}</p>
             ))}
-          {data.manager && data.scope.kind === 'school' && products.length > 0 && (
+          {canEditPlans && data.scope.kind === 'school' && products.length > 0 && (
             <aside className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-(--c-border) bg-(--c-surface) p-4">
               <div>
                 <p className="font-bold">Siguiente paso: horarios de clases</p>
@@ -562,7 +609,7 @@ export default function PaymentsPanel({
                     </p>
                   )}
               </div>
-              {data.manager && (
+              {canEditPlans && (
                 <button
                   type="button"
                   className="btn btn-ghost min-h-11"
@@ -593,14 +640,15 @@ export default function PaymentsPanel({
                   }}
                   className="btn btn-outline min-h-11 text-xs"
                 >
-                  {data.manager ? 'Registrar pago' : 'Adquirir'}
+                  {lockStudent ? 'Asignar plan' : data.manager ? 'Registrar pago' : 'Adquirir'}
                 </button>
               )}
             </article>
           ))}
         </section>
       )}
-      {!collections && tab === 'orders' && (
+      {lockStudent && tab === 'account' && <h2 className="font-bold">Pagos</h2>}
+      {!collections && (tab === 'orders' || (lockStudent && tab === 'account')) && (
         <PaymentOrders
           orders={orders}
           canAccess={(order) =>
@@ -619,7 +667,7 @@ export default function PaymentsPanel({
           onDownload={(order) => void download(order)}
         />
       )}
-      {!collections && tab === 'history' && (
+      {!collections && (tab === 'history' || (lockStudent && tab === 'account')) && (
         <section className="grid gap-2">
           <h2 className="font-bold">Movimientos recientes</h2>
           {data.manager &&
@@ -643,7 +691,7 @@ export default function PaymentsPanel({
                   </button>
                 </div>
               ))}
-          {!data.movements.length && (
+          {!data.movements.some((entry) => !studentId || entry.studentId === studentId) && (
             <p className="text-sm text-(--c-text-2)">Todavía no hay movimientos.</p>
           )}
           {data.movements
@@ -894,7 +942,9 @@ export default function PaymentsPanel({
               event.preventDefault()
               if (!student) return
               void perform(async () => {
-                if (method === 'transfer' && !file) throw { code: 'receipt_required' }
+                // Managers registering a payment may skip the receipt; athletes must attach it.
+                if (method === 'transfer' && !file && !data.manager)
+                  throw { code: 'receipt_required' }
                 if (file) await receiptData(file)
                 const order = await PaymentCRUD.update(endpoint, {
                   action: 'purchase',
@@ -912,7 +962,7 @@ export default function PaymentsPanel({
                 }
                 setPurchase(null)
                 if (onPurchased) return onPurchased()
-                setTab('orders')
+                setTab(lockStudent ? 'account' : 'orders')
                 setNotice('Pago registrado. Espera la confirmación para activar tu saldo o plan.')
               })
             }}
@@ -986,12 +1036,12 @@ export default function PaymentsPanel({
                   </p>
                 )}
                 <label className="grid min-w-0 grid-cols-1 gap-1 text-sm" htmlFor={`${id}-receipt`}>
-                  Comprobante
+                  {data.manager ? 'Comprobante (opcional)' : 'Comprobante'}
                   <input
                     id={`${id}-receipt`}
                     type="file"
                     accept="image/png,image/jpeg,application/pdf"
-                    required
+                    required={!data.manager}
                     className={`${paymentInputClass} h-auto min-h-11 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-base-200 file:px-3 file:py-2 file:text-sm file:font-medium`}
                     onChange={(event) => setFile(event.target.files?.[0] || null)}
                   />

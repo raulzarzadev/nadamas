@@ -17,7 +17,10 @@ export default function StudentLabelTools({
   onFilter,
   onUpdated,
   onData,
+  className = 'mt-4',
 }: {
+  /** Spacing above the filter bar. */
+  className?: string
   entity?: 'students' | 'teachers'
   schoolId?: string
   students: Student[]
@@ -111,7 +114,7 @@ export default function StudentLabelTools({
   }
   return (
     <>
-      <div className="mt-4">
+      <div className={className}>
         <LabelFilterBar
           labels={labels}
           value={filter}

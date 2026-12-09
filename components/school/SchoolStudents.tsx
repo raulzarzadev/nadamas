@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
-import { FiMail, FiPlus, FiSearch, FiShare2, FiTrash2, FiUsers } from 'react-icons/fi'
+import { type ReactNode, useEffect, useState } from 'react'
+import { FiMail, FiPlus, FiSearch, FiShare2, FiUsers } from 'react-icons/fi'
 import StudentLabels from '@/components/coach/StudentLabels'
 import StudentLabelTools, { type LabelList } from '@/components/coach/StudentLabelTools'
 import StudentProfileModal from '@/components/coach/StudentProfileModal'
+import { PENDING_REQUESTS_UPDATED } from '@/components/notifications/usePendingSchoolRequests'
 import PersonFields from '@/components/profile/PersonFields'
 import PlanLimitNotice, { planLimitMessageOf } from '@/components/subscriptions/PlanLimitNotice'
 import ExistingEntityMatches from '@/components/ui/existing-entity-matches'
@@ -15,7 +16,7 @@ import Sheet from '@/components/ui/sheet'
 import StudentListRow from '@/components/ui/student-list-row'
 import { useSchoolTerminology } from '@/context/SchoolTerminologyContext'
 import type { AdditionalProfile } from '@/lib/additional-profile'
-import { deleteAuthed, getAuthed, getCachedAuthedData, postAuthed } from '@/lib/client/authed-api'
+import { getAuthed, getCachedAuthedData, postAuthed } from '@/lib/client/authed-api'
 import { copyTextToClipboard } from '@/lib/client/copy-to-clipboard'
 import { getShareablePublicSchoolUrl } from '@/lib/client/school-public-url'
 import { entityNameMatches, normalizeEntitySearch } from '@/lib/entity-matching'
@@ -43,37 +44,29 @@ export default function SchoolStudents() {
   const [studentQuery, setStudentQuery] = useState('')
   // Opened from the bell / Notificaciones ("Solicitudes pendientes" → ?access=1).
   const searchParams = useSearchParams()
-  const [showAccess, setShowAccess] = useState(() => searchParams.has('access'))
-  useEffect(() => {
-    if (searchParams.has('access')) setShowAccess(true)
-  }, [searchParams])
   const [labelRevision, setLabelRevision] = useState(0)
   const [students, setStudents] = useState<SchoolStudent[]>([])
-  const [invitations, setInvitations] = useState<SchoolInvitation[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState<string | null>(null)
-  const [showStudent, setShowStudent] = useState(false)
+  // Pending access requests are reviewed at the top of the "Agregar" sheet.
+  const [showStudent, setShowStudent] = useState(() => searchParams.has('access'))
+  useEffect(() => {
+    if (searchParams.has('access')) setShowStudent(true)
+  }, [searchParams])
   const [studentInviteMode, setStudentInviteMode] = useState(false)
   const [inviteLinkStatus, setInviteLinkStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const [historyStudent, setHistoryStudent] = useState<SchoolStudent | null>(null)
-  const [deletingInvitationId, setDeletingInvitationId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!selectedId) return
     let active = true
     const studentsPath = `/api/schools/${selectedId}/students?includeAgendaStudents=true`
-    const invitationsPath = `/api/schools/${selectedId}/invitations`
     const cachedStudents = getCachedAuthedData<{ students?: SchoolStudent[] }>(studentsPath)
-    const isDirector = schoolMembershipHasRole(selected?.membership, 'director')
-    const cachedInvitations = isDirector
-      ? getCachedAuthedData<{ invitations?: SchoolInvitation[] }>(invitationsPath)
-      : undefined
     setHistoryStudent(null)
     setLabelData({ labels: [], assignments: {} })
     setLabelFilter(null)
     setMessage(null)
     setStudents(cachedStudents?.students || [])
-    setInvitations(cachedInvitations?.invitations || [])
     setLoading(!cachedStudents)
 
     getAuthed(studentsPath)
@@ -91,20 +84,34 @@ export default function SchoolStudents() {
         if (active) setLoading(false)
       })
 
-    if (isDirector) {
-      getAuthed(invitationsPath)
-        .then((response) => response.json() as Promise<{ invitations?: SchoolInvitation[] }>)
-        .then((payload) => {
-          if (active) setInvitations(payload.invitations || [])
-        })
-        .catch(() => {
-          if (active) setMessage('No se pudieron cargar las invitaciones.')
-        })
-    }
     return () => {
       active = false
     }
-  }, [selectedId, selected?.membership, terminology.participantPlural, terminology.schoolId])
+  }, [selectedId, terminology.participantPlural, terminology.schoolId])
+
+  // Only show "Solicitudes de acceso" when there is something to review.
+  const [pendingAccessCount, setPendingAccessCount] = useState(0)
+  const canReviewAccess = schoolMembershipHasRole(selected?.membership, 'director')
+  useEffect(() => {
+    setPendingAccessCount(0)
+    if (!selectedId || !canReviewAccess) return
+    let active = true
+    const load = () =>
+      getAuthed(`/api/schools/${encodeURIComponent(selectedId)}/access-requests?review=true`)
+        .then((res) => res.json() as Promise<{ requests?: unknown[] }>)
+        .then((data) => {
+          if (active) setPendingAccessCount((data.requests || []).length)
+        })
+        .catch(() => {
+          if (active) setPendingAccessCount(0)
+        })
+    void load()
+    window.addEventListener(PENDING_REQUESTS_UPDATED, load)
+    return () => {
+      active = false
+      window.removeEventListener(PENDING_REQUESTS_UPDATED, load)
+    }
+  }, [selectedId, canReviewAccess])
 
   if (schoolStatus === 'loading') return <ProfileLoadingSkeleton />
   if (schoolStatus === 'error')
@@ -115,9 +122,18 @@ export default function SchoolStudents() {
   const canAssignClasses = isDirector || schoolMembershipHasRole(selected.membership, 'teacher')
   const isStudentAccount = schoolMembershipHasRole(selected.membership, 'student')
   const showRosterTools = !isDirector || students.length > 0
+  const accessBadge = isDirector && pendingAccessCount > 0 && (
+    <span className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-(--c-error,#b91c1c) px-1.5 text-[10px] leading-5 font-bold text-white">
+      {pendingAccessCount}
+      <span className="sr-only">
+        {pendingAccessCount === 1
+          ? ' solicitud de acceso pendiente'
+          : ' solicitudes de acceso pendientes'}
+      </span>
+    </span>
+  )
   const participantSingular = terminology.schoolId ? terminology.participantSingular : 'alumno'
   const participantPlural = terminology.schoolId ? terminology.participantPlural : 'alumnos'
-  const coachSingular = terminology.schoolId ? terminology.coachSingular : 'coach'
 
   async function copyInvitationLink() {
     try {
@@ -134,70 +150,46 @@ export default function SchoolStudents() {
     setShowStudent(true)
   }
 
-  async function deleteInvitation(invitation: SchoolInvitation) {
-    const action = invitation.status === 'pending' ? 'cancelar' : 'eliminar'
-    if (!window.confirm(`¿Quieres ${action} la invitación de ${invitation.email}?`)) return
-    setDeletingInvitationId(invitation.id)
-    setMessage(null)
-    try {
-      await deleteAuthed(`/api/schools/${activeSchool.school.id}/invitations/${invitation.id}`)
-      setInvitations((current) => current.filter((item) => item.id !== invitation.id))
-    } catch {
-      setMessage('No se pudo eliminar la invitación.')
-    } finally {
-      setDeletingInvitationId(null)
-    }
-  }
-
   return (
     <section className="flex flex-col gap-5">
       <h1 className="sr-only">{capitalizeSchoolTerm(participantPlural)}</h1>
       <SchoolSelector schools={schools} selectedId={selected.school.id} onChange={selectSchool} />
-      {isDirector && (
-        <button
-          type="button"
-          className="btn btn-outline min-h-11 self-start"
-          onClick={() => setShowAccess(true)}
-        >
-          Solicitudes de acceso
-        </button>
-      )}
       {showRosterTools && (
-        <>
-          <div className="grid gap-2">
-            <label className="relative min-w-0">
-              <span className="sr-only">Buscar por nombre o correo</span>
-              <FiSearch
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--c-text-2)"
-              />
-              <input
-                type="search"
-                value={studentQuery}
-                onChange={(event) => setStudentQuery(event.target.value)}
-                placeholder={`Buscar ${participantSingular}`}
-                className="min-h-11 w-full rounded-full border border-(--c-border) bg-white pr-3 pl-10 text-sm"
-              />
-            </label>
-            {(canAssignClasses || isStudentAccount) && (
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
-                {canAssignClasses && (
-                  <SchoolAttendanceReport schoolId={activeSchool.school.id} subtle />
-                )}
-                <button
-                  type="button"
-                  onClick={() => openStudentForm()}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-(--c-border) bg-white px-3 text-xs font-semibold text-(--c-ocean) transition-colors hover:bg-(--c-surface) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong)"
-                >
-                  <FiPlus aria-hidden="true" />{' '}
-                  {canAssignClasses ? `Agregar ${participantSingular}` : 'Agregar Adicional'}
-                </button>
-              </div>
-            )}
-          </div>
+        <div className="grid gap-2">
+          {(canAssignClasses || isStudentAccount) && (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {canAssignClasses && (
+                <SchoolAttendanceReport schoolId={activeSchool.school.id} subtle />
+              )}
+              <button
+                type="button"
+                onClick={() => openStudentForm()}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-(--c-border) bg-white px-3 text-xs font-semibold text-(--c-ocean) transition-colors hover:bg-(--c-surface) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong)"
+              >
+                <FiPlus aria-hidden="true" />{' '}
+                {canAssignClasses ? `Agregar ${participantSingular}` : 'Agregar Adicional'}
+                {accessBadge}
+              </button>
+            </div>
+          )}
+          <label className="relative min-w-0">
+            <span className="sr-only">Buscar por nombre o correo</span>
+            <FiSearch
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--c-text-2)"
+            />
+            <input
+              type="search"
+              value={studentQuery}
+              onChange={(event) => setStudentQuery(event.target.value)}
+              placeholder={`Buscar ${participantSingular}`}
+              className="min-h-11 w-full rounded-full border border-(--c-border) bg-white pr-3 pl-10 text-sm"
+            />
+          </label>
           {canAssignClasses && (
             <StudentLabelTools
               key={`student-labels:${activeSchool.school.id}`}
+              className=""
               schoolId={activeSchool.school.id}
               students={students.map((student) => ({ id: student.id, name: student.name }))}
               revision={labelRevision}
@@ -206,22 +198,7 @@ export default function SchoolStudents() {
               onUpdated={() => setLabelRevision((current) => current + 1)}
             />
           )}
-        </>
-      )}
-      {isDirector && showAccess && (
-        <Sheet open onClose={() => setShowAccess(false)} label="Solicitudes de acceso" size="lg">
-          <SchoolAccessRequests
-            key={`access-requests:${selected.school.id}`}
-            schoolId={selected.school.id}
-            onApproved={async () => {
-              const response = await getAuthed(
-                `/api/schools/${activeSchool.school.id}/students?includeAgendaStudents=true`
-              )
-              const payload = await response.json()
-              setStudents(payload.students || [])
-            }}
-          />
-        </Sheet>
+        </div>
       )}
       {message && (
         <p className="rounded-[var(--r-sm)] bg-(--c-surface) p-3 text-sm text-(--c-text-2)">
@@ -289,6 +266,7 @@ export default function SchoolStudents() {
                 className="inline-flex min-h-11 items-center gap-2 rounded-full border border-(--c-border) bg-white px-4 text-sm font-bold text-(--c-ocean) hover:bg-(--c-surface) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong)"
               >
                 <FiMail aria-hidden="true" /> Invitar por correo
+                {accessBadge}
               </button>
             </div>
           )}
@@ -302,52 +280,6 @@ export default function SchoolStudents() {
                 : 'No pudimos copiar el enlace. Inténtalo de nuevo.'}
             </p>
           )}
-        </div>
-      )}
-      {isDirector && invitations.length > 0 && (
-        <div className="rounded-[var(--r-md)] border border-(--c-border) bg-white p-5">
-          <h2 className="font-bold text-(--c-ocean)">Invitaciones recientes</h2>
-          <div className="mt-3 grid gap-2">
-            {invitations.slice(0, 8).map((invite) => (
-              <div
-                key={invite.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--r-sm)] bg-(--c-surface) px-3 py-2 text-sm"
-              >
-                <span className="min-w-0 truncate">
-                  {invite.email} ·{' '}
-                  {invite.role === 'student'
-                    ? capitalizeSchoolTerm(participantSingular)
-                    : capitalizeSchoolTerm(coachSingular)}
-                </span>
-                <div className="flex items-center gap-3">
-                  <span className="font-semibold text-(--c-text-2)">
-                    {invite.status === 'pending'
-                      ? 'Pendiente'
-                      : invite.status === 'accepted'
-                        ? 'Aceptada'
-                        : invite.status === 'revoked'
-                          ? 'Cancelada'
-                          : 'Expirada'}
-                  </span>
-                  {invite.status !== 'accepted' && (
-                    <button
-                      type="button"
-                      disabled={deletingInvitationId === invite.id}
-                      onClick={() => void deleteInvitation(invite)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-(--c-error,#b91c1c) hover:underline disabled:opacity-50"
-                    >
-                      <FiTrash2 aria-hidden="true" />
-                      {deletingInvitationId === invite.id
-                        ? 'Eliminando…'
-                        : invite.status === 'pending'
-                          ? 'Cancelar'
-                          : 'Eliminar'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
       {historyStudent && isDirector && (
@@ -391,11 +323,27 @@ export default function SchoolStudents() {
           schoolId={selected.school.id}
           initialInvite={studentInviteMode}
           canInvite={canAssignClasses}
+          header={
+            isDirector &&
+            pendingAccessCount > 0 && (
+              <SchoolAccessRequests
+                key={`access-requests:${selected.school.id}`}
+                schoolId={selected.school.id}
+                onApproved={async () => {
+                  const response = await getAuthed(
+                    `/api/schools/${activeSchool.school.id}/students?includeAgendaStudents=true`
+                  )
+                  const payload = await response.json()
+                  setStudents(payload.students || [])
+                }}
+              />
+            )
+          }
           onClose={() => {
             setShowStudent(false)
             setStudentInviteMode(false)
           }}
-          onCreated={(student, invitation) => {
+          onCreated={(student) => {
             if (student) {
               setStudents((current) =>
                 [...current.filter((item) => item.id !== student.id), student].sort((a, b) =>
@@ -403,7 +351,6 @@ export default function SchoolStudents() {
                 )
               )
             }
-            if (invitation) setInvitations((current) => [invitation, ...current])
             setShowStudent(false)
             setStudentInviteMode(false)
           }}
@@ -419,6 +366,7 @@ export function StudentForm({
   initialInvite = false,
   onPersonalCreated,
   canInvite,
+  header,
   onClose,
   onCreated,
 }: {
@@ -432,6 +380,8 @@ export function StudentForm({
     phone?: string
   }) => void
   canInvite: boolean
+  /** Shown above the form, e.g. pending access requests to review. */
+  header?: ReactNode
   onClose: () => void
   onCreated: (student: SchoolStudent | null, invitation?: SchoolInvitation | null) => void
 }) {
@@ -599,6 +549,7 @@ export function StudentForm({
       keyboardAware
       fullBleedMobile
     >
+      {header && <div className="mb-4 px-4 sm:px-0">{header}</div>}
       <form onSubmit={submit} className="grid gap-4 px-4 pb-3 sm:px-0 sm:pb-0">
         <h2 className="text-xl font-bold text-(--c-ocean)">
           {canInvite ? `Agregar ${participantSingular}` : 'Agregar Adicional'}

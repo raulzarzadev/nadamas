@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from 'react'
 import PaymentStatusBadge from '@/components/payments/PaymentStatusBadge'
+import StudentPlanSheet from '@/components/payments/StudentPlanSheet'
 import ClassStudentRow from '@/components/ui/class-student-row'
 import LabelChip from '@/components/ui/label-chip'
 import { getAuthed, getCachedAuthedData } from '@/lib/client/authed-api'
@@ -39,6 +40,7 @@ export default function SchoolStudentsTable({
   )
   const [paymentError, setPaymentError] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [planStudent, setPlanStudent] = useState<SchoolStudent | null>(null)
   useSchoolAgendaUpdates(schoolId, () => setRevision((value) => value + 1))
   useEffect(() => {
     void revision
@@ -127,6 +129,8 @@ export default function SchoolStudentsTable({
                 payments && (
                   <PaymentStatusBadge
                     status={studentPaymentStatus(payments.accounts[row.student.id], today)}
+                    studentName={row.name}
+                    onClick={payments.manager ? () => setPlanStudent(row.student) : undefined}
                   />
                 )
               }
@@ -141,6 +145,15 @@ export default function SchoolStudentsTable({
           </li>
         )}
       </ul>
+      {planStudent && (
+        <StudentPlanSheet
+          endpoint={path}
+          studentId={planStudent.id}
+          studentName={planStudent.name}
+          onClose={() => setPlanStudent(null)}
+          onChanged={() => setRevision((value) => value + 1)}
+        />
+      )}
     </div>
   )
 }

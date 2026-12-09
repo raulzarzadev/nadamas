@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { FiSearch } from 'react-icons/fi'
 import PaymentStatusBadge from '@/components/payments/PaymentStatusBadge'
+import StudentPlanSheet from '@/components/payments/StudentPlanSheet'
 import ClassStudentRow from '@/components/ui/class-student-row'
 import LabelFilterBar from '@/components/ui/label-filter-bar'
 import { useUser } from '@/context/UserContext'
@@ -48,11 +49,13 @@ export default function CoachAllStudents({
   const { user } = useUser() as { user: { uid?: string; id?: string } | null | undefined }
   const coachId = user?.uid || user?.id || ''
   const [payments, setPayments] = useState<PaymentSnapshot | null>(null)
+  const [planRow, setPlanRow] = useState<{ id: string; name: string } | null>(null)
+  const paymentsPath = `/api/payments?coachId=${encodeURIComponent(coachId)}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision reloads after edits.
   useEffect(() => {
     if (!coachId) return
     let active = true
-    PaymentCRUD.get(`/api/payments?coachId=${encodeURIComponent(coachId)}`)
+    PaymentCRUD.get(paymentsPath)
       .then((snapshot) => {
         if (active && snapshot?.accounts) setPayments(snapshot)
       })
@@ -60,13 +63,18 @@ export default function CoachAllStudents({
     return () => {
       active = false
     }
-  }, [coachId, revision])
+  }, [coachId, paymentsPath, revision])
   const paymentToday = payments ? localPaymentDate(Date.now(), payments.settings.timezone) : ''
   const paymentStatus = (row: Row) => {
     if (!payments || !row.contexts.some((context) => !context.schoolId)) return null
     const id = row.identities.find((identity) => payments.accounts[identity]?.grants?.length)
     return studentPaymentStatus(id ? payments.accounts[id] : undefined, paymentToday)
   }
+  // The payments student id for a row: the identity with a plan, else one known to payments.
+  const paymentStudentId = (row: Row) =>
+    payments &&
+    (row.identities.find((identity) => payments.accounts[identity]?.grants?.length) ||
+      row.identities.find((identity) => payments.students.some((item) => item.id === identity)))
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision reloads labels and profiles after edits.
   useEffect(() => {
     let active = true
@@ -252,7 +260,20 @@ export default function CoachAllStudents({
                 }
                 actions={(() => {
                   const status = paymentStatus(row)
-                  return status && <PaymentStatusBadge status={status} />
+                  const studentId = paymentStudentId(row)
+                  return (
+                    status && (
+                      <PaymentStatusBadge
+                        status={status}
+                        studentName={row.name}
+                        onClick={
+                          payments?.manager && studentId
+                            ? () => setPlanRow({ id: studentId, name: row.name })
+                            : undefined
+                        }
+                      />
+                    )
+                  )
                 })()}
                 onEdit={() => setProfile(row)}
                 editLabel={`Ver perfil de ${row.name}`}
@@ -284,6 +305,15 @@ export default function CoachAllStudents({
             setProfile(null)
             setRevision((value) => value + 1)
           }}
+        />
+      )}
+      {planRow && (
+        <StudentPlanSheet
+          endpoint={paymentsPath}
+          studentId={planRow.id}
+          studentName={planRow.name}
+          onClose={() => setPlanRow(null)}
+          onChanged={() => setRevision((value) => value + 1)}
         />
       )}
     </section>

@@ -7,15 +7,43 @@ const TONE: Record<StudentPaymentStatus['tone'], string> = {
   expired: 'border-rose-200 bg-rose-50 text-rose-800',
 }
 
-/** "$", "$5", "$ 7d" or "$ -1d" pill next to a student in the coach's list. */
-export default function PaymentStatusBadge({ status }: { status: StudentPaymentStatus }) {
-  return (
-    <span
-      title={status.description}
-      className={`inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full border px-2 text-xs font-bold tabular-nums ${TONE[status.tone]}`}
-    >
+const BASE =
+  'inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full border px-2 text-xs font-bold tabular-nums'
+
+/**
+ * "$", "$5", "$ 7d" or "$ -1d" pill next to a student in a list. With `onClick` it is a
+ * button that opens the student's plan.
+ */
+export default function PaymentStatusBadge({
+  status,
+  onClick,
+  studentName,
+}: {
+  status: StudentPaymentStatus
+  onClick?: () => void
+  studentName?: string
+}) {
+  const content = (
+    <>
       <span aria-hidden="true">{status.label}</span>
       <span className="sr-only">Pagos: {status.description}</span>
-    </span>
+    </>
+  )
+  if (!onClick)
+    return (
+      <span title={status.description} className={`${BASE} ${TONE[status.tone]}`}>
+        {content}
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`${status.description} · Ver plan`}
+      aria-label={`Ver plan${studentName ? ` de ${studentName}` : ''}: ${status.description}`}
+      className={`${BASE} ${TONE[status.tone]} cursor-pointer transition hover:opacity-100 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-aqua-strong)`}
+    >
+      <span aria-hidden="true">{status.label}</span>
+    </button>
   )
 }

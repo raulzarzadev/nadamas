@@ -1,5 +1,6 @@
 'use client'
-import { FiEdit2, FiPlus } from 'react-icons/fi'
+import { FiPlus } from 'react-icons/fi'
+import { TbTagPlus } from 'react-icons/tb'
 import LabelChip, { type ColorLabel } from './label-chip'
 export default function LabelFilterBar({
   labels,
@@ -20,9 +21,24 @@ export default function LabelFilterBar({
   onCreate?: () => void
   onEdit?: (label: ColorLabel) => void
 }) {
-  const selected = labels.find((label) => label.id === value)
   const iconClass =
     'inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-(--c-surface) p-0 text-(--c-ocean) hover:bg-(--c-border) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-ocean) disabled:opacity-50'
+  // No labels yet: "Todos" means nothing, so only offer creating the first one.
+  if (!labels.length) {
+    if (!onCreate) return null
+    return (
+      <section className="flex flex-wrap items-center gap-1.5" aria-label="Etiquetas">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onCreate}
+          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-(--c-text-2) bg-white px-2.5 text-[11px] font-semibold text-(--c-ocean) transition-colors hover:border-(--c-ocean) hover:bg-(--c-surface) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--c-ocean) disabled:opacity-50"
+        >
+          <TbTagPlus aria-hidden="true" className="size-3.5 shrink-0" /> Agregar etiquetas
+        </button>
+      </section>
+    )
+  }
   return (
     <section className="flex flex-wrap items-center gap-1.5" aria-label="Filtrar por etiqueta">
       <button
@@ -43,20 +59,9 @@ export default function LabelFilterBar({
           size="filter"
           disabled={disabled}
           onClick={() => onChange(value === label.id ? '' : label.id)}
+          onEdit={onEdit && (() => onEdit(label))}
         />
       ))}
-      {selected && onEdit && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onEdit(selected)}
-          aria-label="Editar etiqueta seleccionada"
-          title="Editar etiqueta"
-          className={iconClass}
-        >
-          <FiEdit2 aria-hidden="true" className="size-3.5 shrink-0" />
-        </button>
-      )}
       {onCreate && (
         <button
           type="button"
