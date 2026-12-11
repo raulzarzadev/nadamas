@@ -46,6 +46,8 @@ export async function GET(request: Request, { params }: RouteProps) {
       contacts: visibleSchoolContacts(school.contacts),
     },
     ...home,
+    // Global admins pass the access check without belonging to the school.
+    isMember: access.membership?.status === 'active',
     canManageHome: Boolean(
       access.membership && schoolMembershipHasRole(access.membership, 'director')
     ),

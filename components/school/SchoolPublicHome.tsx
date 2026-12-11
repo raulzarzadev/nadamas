@@ -58,6 +58,7 @@ export default function SchoolPublicHome({
     <SchoolPageShell palette={resolveSchoolPalette(school)}>
       <SchoolMemberDashboard
         schoolId={school.id}
+        membersOnly
         fallback={<SchoolVisitorHome school={school} publicEvents={publicEvents} />}
       />
     </SchoolPageShell>

@@ -31,6 +31,7 @@ interface MemberHomeResponse {
   profiles: MemberHomeProfile[]
   events: SchoolEvent[]
   canManageHome?: boolean
+  isMember?: boolean
 }
 
 const DEFAULT_TIMEZONE = 'America/Mexico_City'
@@ -161,18 +162,24 @@ function isMemberHome(payload: unknown): payload is MemberHomeResponse {
  * everything else from `/api/schools/{id}/home`. Renders `fallback` while auth resolves,
  * when signed out, and (silently) on any non-200 or error. Pass a function as `fallback`
  * to render differently per status (`loading` | `signed-out` | `denied`).
+ * `membersOnly`: keep `fallback` for callers who can read the school without belonging
+ * to it (global admins), so they see the public home instead of an empty dashboard.
  */
 export default function SchoolMemberDashboard({
   schoolId,
   fallback,
+  membersOnly = false,
 }: {
   schoolId: string
   fallback: ReactNode | ((status: SchoolGateStatus) => ReactNode)
+  membersOnly?: boolean
 }) {
   const state = useSchoolMemberData(
     `/api/schools/${encodeURIComponent(schoolId)}/home`,
     isMemberHome
   )
-  if (state.status === 'ready') return <MemberHome home={state.data} />
-  return typeof fallback === 'function' ? fallback(state.status) : fallback
+  if (state.status === 'ready' && (!membersOnly || state.data.isMember))
+    return <MemberHome home={state.data} />
+  const status = state.status === 'ready' ? 'denied' : state.status
+  return typeof fallback === 'function' ? fallback(status) : fallback
 }
