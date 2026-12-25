@@ -3,19 +3,22 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 
-function load(path) {
+function load(path, dependencies = {}) {
   const module = { exports: {} }
   new Function(
+    'require',
     'exports',
     'module',
     ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText
-  )(module.exports, module)
+  )((name) => dependencies[name], module.exports, module)
   return module.exports
 }
 const { validateOnboarding, needsOnboarding } = load('../../lib/onboarding/model.ts')
-const { setupPaths } = load('../../components/onboarding/setup-paths.ts')
+const { setupPaths } = load('../../components/onboarding/setup-paths.ts', {
+  '@/lib/pricing': load('../../lib/pricing.ts'),
+})
 test('preferences allow combined profiles and require valid coach context', () => {
   assert.equal(validateOnboarding({ interests: [] }), null)
   assert.equal(validateOnboarding({ interests: ['admin'] }), null)
@@ -68,7 +71,7 @@ test('Google account creation returns a usable profile instead of leaving auth l
         },
       }
     if (name === 'firebase-dates-util') return { Dates: { deepFormatObjectDates: (data) => data } }
-    if (name === '.') return { db: {} }
+    if (name === './index') return { db: {} }
     if (name === './FirebaseCRUD') return { FirebaseCRUD: {} }
     throw new Error(name)
   }
@@ -91,4 +94,18 @@ test('coordinator setup follows school, payment plan, schedules, teachers and st
     path.actions.map((action) => action.href),
     ['/school/create', '/school/payments', '/school/classes', '/school/coaches', '/school/students']
   )
+})
+
+test('sports support combined disciplines, optional answers and old profiles', () => {
+  const profile = { interests: ['swimmer'], coachContext: null }
+  const sports = ['swimming', 'running', 'cycling', 'triathlon']
+  assert.deepEqual(validateOnboarding({ ...profile, sports }), { ...profile, sports })
+  assert.deepEqual(validateOnboarding({ ...profile, sports: ['cycling', 'cycling'] }).sports, [
+    'cycling',
+  ])
+  assert.deepEqual(validateOnboarding({ ...profile, sports: [] }).sports, [])
+  assert.deepEqual(validateOnboarding(profile), profile)
+  for (const invalid of ['running', null, ['other'], ['constructor'], [1], ['swimming', {}]]) {
+    assert.equal(validateOnboarding({ ...profile, sports: invalid }), null)
+  }
 })

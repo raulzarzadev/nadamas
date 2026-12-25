@@ -1,8 +1,20 @@
+// Keep the original swimmer key for existing accounts and older clients.
+export const sports = {
+  swimming: 'Natación',
+  running: 'Carrera',
+  cycling: 'Ciclismo',
+  triathlon: 'Triatlón',
+} as const
+export type Sport = keyof typeof sports
+export function isSport(value: unknown): value is Sport {
+  return typeof value === 'string' && Object.hasOwn(sports, value)
+}
 export type ProfileInterest = 'swimmer' | 'coach' | 'coordinator'
 export type CoachContext = 'independent' | 'school' | 'both'
 export interface OnboardingPreferences {
   version: 1
   interests: ProfileInterest[]
+  sports?: Sport[]
   coachContext: CoachContext | null
   completedAt: number
 }
@@ -11,6 +23,7 @@ export interface OnboardingSnapshot {
 }
 export interface OnboardingInput {
   interests: ProfileInterest[]
+  sports?: Sport[]
   coachContext: CoachContext | null
 }
 export function needsOnboarding(
@@ -41,6 +54,14 @@ export function validateOnboarding(value: unknown): OnboardingInput | null {
     input.interests.some((item) => !['swimmer', 'coach', 'coordinator'].includes(item))
   )
     return null
+  const selected = input.sports
+  if (
+    selected !== undefined &&
+    (!Array.isArray(selected) ||
+      selected.length > Object.keys(sports).length ||
+      !selected.every(isSport))
+  )
+    return null
   const interests = [...new Set(input.interests)] as ProfileInterest[]
   if (
     interests.includes('coach') &&
@@ -49,6 +70,7 @@ export function validateOnboarding(value: unknown): OnboardingInput | null {
     return null
   return {
     interests,
+    ...(selected === undefined ? {} : { sports: [...new Set(selected)] }),
     coachContext: interests.includes('coach') ? (input.coachContext as CoachContext) : null,
   }
 }

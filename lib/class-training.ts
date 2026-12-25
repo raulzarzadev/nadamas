@@ -1,5 +1,8 @@
+export const seriesSports = ['cycling', 'running', 'swimming', 'triathlon'] as const
+
 export interface ClassTrainingSeries {
   kind?: 'pause'
+  sport?: (typeof seriesSports)[number]
   id: string
   repetitions: number
   distanceMeters: number | null
@@ -18,6 +21,21 @@ export interface ClassTrainingBlock {
   observations?: string
   repetitions: number
   series: ClassTrainingSeries[]
+}
+
+const defaultTitles = ['Calentamiento', 'Enfoque', 'Afloje']
+
+export function defaultTrainingBlocks(newId: () => string): ClassTrainingBlock[] {
+  return defaultTitles.map((title) => ({ id: newId(), title, repetitions: 1, series: [] }))
+}
+
+export function isUnusedDefaultBlock(block: ClassTrainingBlock) {
+  return (
+    !block.series.length &&
+    defaultTitles.includes(block.title ?? '') &&
+    block.repetitions === 1 &&
+    !block.observations?.trim()
+  )
 }
 
 /** Preserve workouts created with the original free-text editor. */
@@ -82,6 +100,8 @@ export function normalizeClassTraining(value: unknown): ClassTrainingBlock[] | n
           (!Number.isInteger(item.durationSeconds) ||
             item.durationSeconds < 1 ||
             item.durationSeconds > 59999)) ||
+        (item.sport !== undefined &&
+          (item.kind === 'pause' || !seriesSports.includes(item.sport))) ||
         (item.zone !== undefined && !['Z1', 'Z2', 'Z3', 'Z4', 'Z5'].includes(item.zone)) ||
         (item.intervalType !== undefined &&
           item.intervalType !== 'interval' &&
@@ -102,6 +122,7 @@ export function normalizeClassTraining(value: unknown): ClassTrainingBlock[] | n
         repetitions: item.repetitions,
         distanceMeters: item.distanceMeters,
         ...(item.durationSeconds != null ? { durationSeconds: item.durationSeconds } : {}),
+        ...(item.sport ? { sport: item.sport } : {}),
         ...(item.zone ? { zone: item.zone as ClassTrainingSeries['zone'] } : {}),
         ...(item.intervalType
           ? { intervalType: item.intervalType as ClassTrainingSeries['intervalType'] }
