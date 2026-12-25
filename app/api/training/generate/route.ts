@@ -6,7 +6,7 @@ import { generateWorkout, workoutInstructions } from '@/lib/server/workout-gener
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
-const limit = 3
+const limit = 1
 const calendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Mexico_City',
   year: 'numeric',
@@ -57,23 +57,32 @@ function guestKeys(request: Request, id: string) {
 }
 
 type Bucket = { id: string; max: number }
+function dailyCount(data: FirebaseFirestore.DocumentData | undefined, day: string) {
+  if (!data) return 0
+  // Honor today's successful requests from the previous weekly counter.
+  return data.day === day || (!data.day && data.week && calendar.format(data.last) === day)
+    ? Number(data.count)
+    : 0
+}
+
 async function reserve(buckets: Bucket[]) {
   const refs = buckets.map((b) => adminDb.collection('workoutGenerationUsage').doc(b.id))
   const token = randomUUID()
   const now = Date.now()
   const week = weekOf(now)
+  const day = calendar.format(now)
   const result = await adminDb.runTransaction(async (tx) => {
     const snapshots = await Promise.all(refs.map((ref) => tx.get(ref)))
-    const rows = snapshots.map((snapshot) => {
+    const rows = snapshots.map((snapshot, i) => {
       const data = snapshot.data()
-      const current = data?.week === week
+      const count = i === 0 ? dailyCount(data, day) : data?.week === week ? Number(data.count) : 0
       return {
-        count: current ? Number(data.count) : 0,
+        count,
         last: data?.last ?? 0,
-        pending: current ? data.pending : null,
+        pending: data?.pending,
       }
     })
-    if (rows[0].count >= limit) return 'weekly_limit'
+    if (rows[0].count >= limit) return 'daily_limit'
     if (
       rows.some(
         (r, i) =>
@@ -82,7 +91,12 @@ async function reserve(buckets: Bucket[]) {
     )
       return 'try_later'
     refs.forEach((ref, i) => {
-      tx.set(ref, { week, count: rows[i].count, last: now, pending: token })
+      tx.set(ref, {
+        ...(i === 0 ? { day } : { week }),
+        count: rows[i].count,
+        last: now,
+        pending: token,
+      })
     })
     return 'reserved'
   })
@@ -97,14 +111,19 @@ async function reserve(buckets: Bucket[]) {
           throw new Error('RESERVATION_EXPIRED')
         const counts = rows.map((row) => Number(row.data()?.count) + Number(success))
         refs.forEach((ref, i) => {
-          tx.set(ref, { week, count: counts[i], last: now, pending: null })
+          tx.set(ref, {
+            ...(i === 0 ? { day } : { week }),
+            count: counts[i],
+            last: now,
+            pending: null,
+          })
         })
         return limit - counts[0]
       }),
   }
 }
 
-export async function POST(request: Request) {
+async function resolveBuckets(request: Request) {
   const guest = request.headers.get('x-nadamas-guest')
   let buckets: Bucket[]
   if (guest && !request.headers.has('authorization')) {
@@ -116,6 +135,23 @@ export async function POST(request: Request) {
     if (access.response) return access.response
     buckets = [{ id: `account-${access.uid}`, max: limit }]
   }
+  return buckets
+}
+
+export async function GET(request: Request) {
+  const buckets = await resolveBuckets(request)
+  if (!Array.isArray(buckets)) return buckets
+  const snapshot = await adminDb.collection('workoutGenerationUsage').doc(buckets[0].id).get()
+  const day = calendar.format(Date.now())
+  return Response.json(
+    { remaining: Math.max(0, limit - dailyCount(snapshot.data(), day)) },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  )
+}
+
+export async function POST(request: Request) {
+  const buckets = await resolveBuckets(request)
+  if (!Array.isArray(buckets)) return buckets
   const input = workoutInstructions(await request.json().catch(() => null))
   if (!input)
     return Response.json(

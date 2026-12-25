@@ -146,11 +146,11 @@ test('generation requires authentication, configured credentials and available q
   assert.equal(calls, 1)
 })
 
-test('weekly usage counts successes, rejects the fourth, isolates accounts and renews Monday in Mexico City', async () => {
+test('daily usage counts successes, rejects the second, isolates accounts and renews at midnight in Mexico City', async () => {
   const records = new Map()
   const env = { OPENAI_API_KEY: 'test', VERCEL: '1', OTP_SECRET: 'test' }
   let failed = true
-  let now = Date.parse('2026-12-28T05:55:00Z')
+  let now = Date.parse('2026-12-29T05:55:00Z')
   const original = Date.now
   Date.now = () => now
   try {
@@ -171,11 +171,13 @@ test('weekly usage counts successes, rejects the fourth, isolates accounts and r
         },
         '@/lib/server/firebase-admin': {
           adminDb: {
-            collection: () => ({ doc: (id) => id }),
+            collection: () => ({
+              doc: (id) => ({ id, get: async () => ({ data: () => records.get(id) }) }),
+            }),
             runTransaction: (fn) =>
               fn({
-                get: async (id) => ({ data: () => records.get(id) }),
-                set: (id, data) => records.set(id, data),
+                get: async ({ id }) => ({ data: () => records.get(id) }),
+                set: ({ id }, data) => records.set(id, data),
               }),
           },
         },
@@ -195,16 +197,27 @@ test('weekly usage counts successes, rejects the fourth, isolates accounts and r
     }
     assert.equal((await post('invalid')).status, 403)
     assert.equal((await post()).status, 502)
+    const quota = async () =>
+      (
+        await (
+          await route.GET({
+            headers: new Headers({ 'x-nadamas-guest': id, 'x-vercel-forwarded-for': '127.0.0.1' }),
+          })
+        ).json()
+      ).remaining
+    assert.equal(await quota(), 1)
     failed = false
-    for (const remaining of [2, 1, 0])
-      assert.equal((await (await post()).json()).remaining, remaining)
-    assert.equal((await (await post(id, '127.0.0.1')).json()).code, 'weekly_limit')
-    assert.equal((await (await post(null)).json()).remaining, 2)
-    for (let i = 0; i < 9; i++)
+    assert.equal((await (await post()).json()).remaining, 0)
+    assert.equal(await quota(), 0)
+    assert.equal((await (await post(id, '127.0.0.1')).json()).code, 'daily_limit')
+    assert.equal((await (await post(null)).json()).remaining, 0)
+    for (let i = 0; i < 11; i++)
       assert.equal((await post(crypto.randomUUID(), '2001:db8::2')).status, 200)
     assert.equal((await post(crypto.randomUUID())).status, 429)
-    now = Date.parse('2026-12-28T06:00:00Z')
-    assert.equal((await (await post()).json()).remaining, 2)
+    now = Date.parse('2026-12-29T06:00:00Z')
+    assert.equal(await quota(), 1)
+    assert.equal((await (await post(id, '127.0.0.1')).json()).remaining, 0)
+    assert.equal((await (await post(null)).json()).remaining, 0)
   } finally {
     Date.now = original
   }
