@@ -68,6 +68,17 @@ test('structured workout preserves both main sets and distinguishes starts from 
     const body = JSON.parse(init.body)
     assert.equal(body.store, false)
     assert.equal(body.text.format.strict, true)
+    const variants = body.text.format.schema.properties.main.properties.series.items.anyOf
+    for (const { properties: fields } of variants) {
+      const measures = [fields.distanceMeters, fields.durationSeconds].filter(
+        (x) => x.type === 'integer'
+      )
+      assert.equal(measures.length, fields.timing.enum.includes('pause') ? 0 : 1)
+      assert.equal(
+        fields.intervalSeconds.type,
+        fields.timing.enum.includes('none') ? 'null' : 'integer'
+      )
+    }
     assert.deepEqual(JSON.parse(body.input), input)
     return completed(plan)
   })
